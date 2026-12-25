@@ -38,6 +38,9 @@ button:disabled{opacity:.45;cursor:default}
 #card input{font:inherit;padding:5px 8px;border-radius:8px;border:2px solid #7b5e91;width:100%;-webkit-user-select:text;user-select:text}
 #veil{position:fixed;inset:0;background:#160f22dd;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
 #card{transform:scale(var(--s,1));flex:none;width:min(440px,calc((100vw - 32px)/var(--s,1)));background:#f6ead2;color:#2c2038;border-radius:16px;padding:20px;max-height:calc(90vh/var(--s,1));overflow:auto}
+.maps{display:flex;gap:8px;margin:10px 0}
+#card .maps button{flex:1;width:0;margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px}
+.maps canvas{width:100%;border-radius:6px}
 #card h1{font-size:28px;margin-bottom:6px}
 #card p,#card li{margin:6px 0}
 #card ul{padding-left:18px}
@@ -77,14 +80,20 @@ const W=7,H=6,MAXHP=15,DAILY=8;
 const KINDS=['stone','wood','coal','ice','gold'],WEIGHT=[24,24,20,18,14];
 const NAMES={stone:['Stone','Watchtower'],wood:['Logs','Arrow Turret'],coal:['Gunpowder','Cannon'],ice:['Ice','Ice Wall'],gold:['Gold','Chest']};
 const TIER=['','Bronze','Silver','Gold'];
-const CHEST={standard:[0,10,50,250],rich:[0,12,70,380]};
+const CHEST={standard:[0,10,25,75],rich:[0,12,70,380]};
 const MAPS=[
- {name:'Green Hollow',gates:[3],turrets:[0,6],bergs:[[5,3]]},
- {name:'Twin Gates',gates:[1,5],turrets:[0,3,6],bergs:[[5,1],[5,5]]},
- {name:'Frostfen',gates:[2,4],turrets:[0,6],bergs:[[3,1],[3,5],[5,2],[5,4]]}
+ {name:'Green Hollow',level:0,gates:[3],turrets:[0,6],bergs:[]},
+ {name:'Twin Gates',level:1,gates:[1,5],turrets:[0,3,6],bergs:[]},
+ {name:'Frostfen',level:2,gates:[2,4],turrets:[0,6],bergs:[]}
 ];
 let S;
 const map=()=>MAPS[S.map];
+/* how much tougher and quicker dragons are on each map, and how many extra ones come */
+const LEVELS=[{name:'Easy',hp:.7,speed:.9,extra:0,color:'#2e8b3e'},{name:'Medium',hp:1,speed:1,extra:0,color:'#b06d00'},{name:'Hard',hp:1.35,speed:1.12,extra:1,color:'#b3261e'}];
+const level=()=>LEVELS[map().level];
+/* dragon species: [health, speed, hearts it takes] */
+const SPECIES={drake:{name:'Cinder Drake',stat:[1,.8,1]},swift:{name:'Needlewing',stat:[.6,1.3,1]},brute:{name:'Boulderback',stat:[2.4,.6,2]},
+  wyrm:{name:'Marsh Wyrm',stat:[1.5,.75,1]},crest:{name:'Sailfrill',stat:[.9,1.05,2]},mother:{name:'Mother Dragon'}};
 const turretSpots=()=>map().turrets.concat(S.extra||[]);
 const maxHp=()=>MAXHP+(S.bonusHp||0);
 const freeColumns=()=>[...Array(W).keys()].filter(c=>!turretSpots().includes(c)&&!map().gates.includes(c));
@@ -100,7 +109,7 @@ const isBerg=(r,c)=>map().bergs.some(p=>p[0]===r&&p[1]===c);
 const roll=()=>{let n=Math.random()*100;for(let i=0;i<5;i++){n-=WEIGHT[i];if(n<0)return{k:KINDS[i],t:0}}return{k:'stone',t:0}};
 
 function newRun(m){
-  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],slain:0,turrets:{},floes:{},hills:[],extra:[],windows:{},after:[],bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
+  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],slain:0,turrets:{},floes:{},hills:[],extra:[],windows:{},bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
   for(let i=0;i<=H;i++)S.grid.push(Array(W).fill(null));
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c))continue;
@@ -151,7 +160,7 @@ function mergeStep(prefer){
   return made;
 }
 
-/* tiles fall toward the moat; new ones come from the windows */
+/* tiles fall toward the moat; new ones come from the castle above */
 function settle(){
   const moves=[];
   for(let c=0;c<W;c++){
@@ -163,7 +172,7 @@ function settle(){
     }
     const empty=w-top+1;
     for(;w>=top;w--){const x=S.next[c];put(w,c,x);
-      if(S.windows&&S.windows[c]){S.next[c]=S.after[c];S.after[c]=roll()}else S.next[c]=roll();moves.push({x,d:empty})}
+      S.next[c]=roll();moves.push({x,d:empty})}
   }
   return moves;
 }
@@ -213,12 +222,18 @@ function openChest(r,c){
 /* which board cells a defense can shoot into */
 function covers(x,r,c,a,b){
   const h=isHill(r,c)?1:0,dr=a-r,dc=b-c;
+  /* cannons fire along their whole row, and a hill adds the row in front; arrows only fly up and down their column */
   if(x.k==='coal')return dr===0||(h===1&&dr===1);
-  if(x.k==='wood')return(dr===0&&Math.abs(dc)<=1+h)||(dc===0&&Math.abs(dr)<=1+h);
-  if(x.k==='stone')return Math.max(Math.abs(dr),Math.abs(dc))<=1+h;
+  if(x.k==='wood')return dc===0;
+  /* a watchtower reaches one square farther with every upgrade */
+  if(x.k==='stone')return Math.max(Math.abs(dr),Math.abs(dc))<=x.t+h;
   return false;
 }
-const GUN={stone:{dmg:[0,4,11,30],cd:.9},wood:{dmg:[0,3,8,22],cd:.55},coal:{dmg:[0,7,19,52],cd:1.4}};
+const GUN={stone:{dmg:[0,4,11,30],cd:[0,.9,.7,.5]},wood:{dmg:[0,3,8,22],cd:.55},coal:{dmg:[0,7,19,52],cd:1.4}};
+/* point blank hits half again as hard; every square of distance takes a quarter off, down to 40% */
+const reach=dist=>Math.max(.4,Math.min(1.5,1.5-dist*.25));
+/* and crews reload faster the closer it is: 160% speed point blank down to 60% */
+const haste=dist=>Math.max(.6,Math.min(1.6,1.6-dist*.2));
 const SLOW=[1,.65,.5,.35];
 const MOTHER_HP=650,MOTHER_EVERY=7,motherDay=d=>d%MOTHER_EVERY===0;
 
@@ -230,17 +245,18 @@ function momColumn(){
 const sizeBonus=n=>n<4?0:[2,4,8][Math.min(n-4,2)];
 const chainBonus=k=>k<2?0:[2,4,8][Math.min(k-2,2)];
 function makeWave(day){
-  const list=[],n=2+Math.floor(day*.7),hp=7+day*2.8+day*day*.5;
+  const L=level(),list=[],n=2+Math.floor(day*.7)+L.extra,hp=(7+day*2.8+day*day*.5)*L.hp;
   for(let i=0;i<n;i++){
     let type='drake';
     if(day>=3&&i%4===2)type='swift';
+    if(day>=4&&i%6===3)type='wyrm';
     if(day>=5&&i%5===4)type='brute';
+    if(day>=6&&i%7===5)type='crest';
     list.push(type);
   }
-  if(motherDay(day)){const m=Math.round(MOTHER_HP*Math.pow(day/MOTHER_EVERY,.75));return[{type:'mother',col:momColumn(),y:H+1.7,hp:m,max:m,speed:.3,dmg:6,slow:1,slowT:0,dead:false}]}
-  const M={drake:[1,.8,1],swift:[.6,1.3,1],brute:[2.4,.6,2]};
-  return list.map((type,i)=>{const[h,speed,dmg]=M[type];const col=Math.floor(Math.random()*W);
-    return{type,col,y:H+1.3+i*.75,hp:hp*h,max:hp*h,speed,dmg,slow:1,slowT:0,dead:false}});
+  if(motherDay(day)){const m=Math.round(MOTHER_HP*L.hp*Math.pow(day/MOTHER_EVERY,.75));return[{type:'mother',col:momColumn(),y:H+1.7,hp:m,max:m,speed:.3*L.speed,dmg:6,slow:1,slowT:0,dead:false}]}
+  return list.map((type,i)=>{const[h,speed,dmg]=SPECIES[type].stat;const col=Math.floor(Math.random()*W);
+    return{type,col,y:H+1.3+i*.75,hp:hp*h,max:hp*h,speed:speed*L.speed,dmg,slow:1,slowT:0,dead:false}});
 }
 
 /* the Mother Dragon's spoils: a castle slot of your choice, then a bonus drawn in random order */
@@ -248,11 +264,11 @@ function startReward(){
   if(!S.bag||!S.bag.length)S.bag=Math.random()<.5?['hearts','weapon']:['weapon','hearts'];
   S.reward={stage:'slot',bonus:S.bag.shift()};
 }
-function addTower(){
-  const c=pickOne(freeColumns());(S.extra=S.extra||[]).push(c);S.turrets[c]=Math.max(1,S.turrets[c]||0);return c;
+function addTower(c){
+  if(!freeColumns().includes(c))return false;(S.extra=S.extra||[]).push(c);S.turrets[c]=Math.max(1,S.turrets[c]||0);return true;
 }
-function addWindow(){
-  const c=pickOne(blindColumns());S.windows=S.windows||{};S.after=S.after||[];S.windows[c]=true;S.after[c]=roll();return c;
+function addWindow(c){
+  if(!blindColumns().includes(c))return false;S.windows=S.windows||{};S.windows[c]=true;return true;
 }
 const canHill=(r,c)=>r>=0&&valid(r,c)&&!isHill(r,c)&&!isBerg(r,c);
 const hillRoom=()=>[...Array(H).keys()].some(r=>[...Array(W).keys()].some(c=>canHill(r,c)));
@@ -286,26 +302,28 @@ function tickBattle(B,dt){
     }
   }
   const fire=(id,cd,dmg,from,kind,test)=>{
-    B.cool[id]=(B.cool[id]||0)-dt;
-    if(B.cool[id]>0)return;
     const t=live().filter(test).sort((a,b)=>a.y-b.y)[0];
-    if(!t)return;
-    t.hp-=dmg;if(t.hp<=0)t.dead=true;
+    /* from is the weapon's row and column; the Mother's nearest column counts */
+    const dist=t?Math.min(...wide(t).map(col=>Math.hypot(t.y-from[0],col-from[1]))):0;
+    /* reloading runs on the current target's distance, so it speeds up as the dragon closes in */
+    B.cool[id]=(B.cool[id]||0)-dt*(t?haste(dist):1);
+    if(B.cool[id]>0||!t)return;
+    t.hp-=dmg*reach(dist);if(t.hp<=0)t.dead=true;
     B.cool[id]=cd;B.shots.push({from,to:[t.y,t.col],kind,age:0});
   };
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c))continue;
     const x=at(r,c);
-    if(x&&x.t>0&&GUN[x.k])fire(r+','+c,GUN[x.k].cd,GUN[x.k].dmg[x.t],[r+.5,c],x.k,d=>wide(d).some(col=>covers(x,r,c,Math.floor(d.y),col)));
+    if(x&&x.t>0&&GUN[x.k])fire(r+','+c,[].concat(GUN[x.k].cd)[x.k==='stone'?x.t:0],GUN[x.k].dmg[x.t],[r+.5,c],x.k,d=>wide(d).some(col=>covers(x,r,c,Math.floor(d.y),col)));
   }
   for(const col in S.turrets){
     const c=+col,t=S.turrets[col];
-    fire('T'+c,.7,GUN.wood.dmg[t],[-.5,c],'wood',d=>wide(d).some(col=>Math.abs(col-c)<=1)&&d.y<2);
+    fire('T'+c,.7,GUN.wood.dmg[t],[-.5,c],'wood',d=>wide(d).includes(c)&&d.y<2);
   }
   const mom=B.dragons.find(d=>d.type==='mother');
   if(mom&&mom.hp<=0&&!B.brood){
-    B.brood=true;const hp=(7+S.day*2.8+S.day*S.day*.5)*.6;
-    for(let i=0;i<5;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2][i])),y:Math.min(H+.8,Math.max(mom.y,2.5)+.3+i*.35),hp,max:hp,speed:1.3,dmg:1,slow:1,slowT:0,dead:false});
+    B.brood=true;const hp=(7+S.day*2.8+S.day*S.day*.5)*.6*level().hp;
+    for(let i=0;i<5;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2][i])),y:Math.min(H+.8,Math.max(mom.y,2.5)+.3+i*.35),hp,max:hp,speed:1.3*level().speed,dmg:1,slow:1,slowT:0,dead:false});
   }
   if(S.hp<=0){S.over=true;B.done=true}
   else if(B.dragons.every(d=>d.dead))B.done=true;
@@ -356,7 +374,6 @@ function drawPiece(x){
     if(!t){for(const[a,b]of[[-9,12],[11,13],[1,-3]]){E(a,b,13,10,'#b9861b');E(a,b-3,13,10,'#f5c542');E(a,b-3,6,4,'#ffeb9a',null)}}
     else{R(-22,-2,44,24,4,'#8a3b4c');g.beginPath();g.moveTo(-22,0);g.bezierCurveTo(-22,-28,22,-28,22,0);g.closePath();g.fillStyle='#a84a5c';g.fill();g.stroke();R(-23,-3,46,7,2,m[0]);R(-15,-18,6,39,2,m[1]);R(9,-18,6,39,2,m[1]);R(-6,-4,12,13,3,m[2])}
   }
-  if(t){for(let i=0;i<t;i++)P([[-6*(t-1)+12*i,23],[-6*(t-1)+12*i+5,28],[-6*(t-1)+12*i,33],[-6*(t-1)+12*i-5,28]],m[0])}
 }
 const custom={};   /* slot -> {img} or {buf} or {url} */
 function image(id,x,y,w,h,fit){
@@ -369,8 +386,8 @@ function piece(x,px,py,s=1,o){g.save();g.translate(px,py);g.scale(s,s);if(o&&o.f
 
 function drawDragon(d,time,dead){
   const px=OX+(d.col+.5)*T,py=OY+d.y*T;
-  const s={drake:1,swift:.8,brute:1.2,mother:BIG}[d.type];
-  const c={drake:['#d9533f','#f4a259'],swift:['#8e5fc0','#d3a6f0'],brute:['#3f8f6b','#a6d98c'],mother:['#5a1636','#ffb327']}[d.type];
+  const s={drake:1,swift:.85,brute:1.15,wyrm:1,crest:1,mother:BIG}[d.type];
+  const c={drake:['#d9533f','#f4a259'],swift:['#8e5fc0','#d3a6f0'],brute:['#3f8f6b','#a6d98c'],wyrm:['#1f8a8c','#c6ead0'],crest:['#d0761c','#ffe0a0'],mother:['#5a1636','#ffb327']}[d.type];
   const f=Math.sin(time*9+d.col)*9;
   g.save();g.translate(px,py);g.scale(s,s);g.lineWidth=2.5;
   if(!image('dragon-'+d.type,-32,-32,64,64,true)){
@@ -388,22 +405,63 @@ function drawDragon(d,time,dead){
   if(!dead&&d.type!=='mother'){R(px-22,py-36*s,44,6,3,INK,null);R(px-21,py-36*s+1,42*Math.max(0,d.hp/d.max),4,2,'#ff6b5e',null)}
 }
 
-const WEAPON=1.35,size=x=>x.t&&GUN[x.k]?WEAPON:x.t&&x.k==='ice'?1.14*.9:1;
+const WEAPON=1.35*.95,size=x=>x.t&&GUN[x.k]?WEAPON:x.t&&x.k==='ice'?1.14*.9:1;
 const cellXY=(r,c)=>[OX+c*T+T/2,OY+r*T+T/2];
 let drag=null,sel=null,anim=new Map(),pops=[],floats=[],battle=null,busy=false,speed=1,time=0;
 
+function ribbon(x,y){
+  g.save();g.strokeStyle=INK;g.lineWidth=1.5;
+  P([[x-10,y],[x+10,y],[x+10,y+36],[x,y+28],[x-10,y+36]],'#c23c4e');
+  R(x-6,y+4,12,3,1,'#f5c542',null);
+  R(x-13,y-4,26,5,2,'#8a5a3b');
+  g.restore();
+}
+/* wooden shutters filling an arched window */
+function shutter(x){
+  g.save();
+  g.beginPath();g.moveTo(x-21,56);g.lineTo(x-21,27);g.arc(x,27,21,Math.PI,0);g.lineTo(x+21,56);g.closePath();
+  g.fillStyle='#7a4f31';g.fill();g.save();g.clip();
+  g.strokeStyle='#4f3122';g.lineWidth=1.5;for(const d of[-14,-7,7,14]){g.beginPath();g.moveTo(x+d,4);g.lineTo(x+d,58);g.stroke()}
+  R(x-22,24,44,5,1,'#4a4350',null);R(x-22,45,44,5,1,'#4a4350',null);
+  g.restore();
+  g.strokeStyle=INK;g.lineWidth=2;g.stroke();g.beginPath();g.moveTo(x,6);g.lineTo(x,56);g.stroke();
+  E(x-5,37,2,2,'#f5c542',null);E(x+5,37,2,2,'#f5c542',null);
+  g.restore();
+}
+/* the gateway in the wall; X,Y is its tile. night (0..1) closes the doors */
+function drawGate(X,Y){
+  const cx=X+T/2,top=Y+3,foot=Y+T-2,w=27;
+  const arch=()=>{g.beginPath();g.moveTo(cx-w,foot);g.lineTo(cx-w,top+20);g.quadraticCurveTo(cx-w,top,cx,top);g.quadraticCurveTo(cx+w,top,cx+w,top+20);g.lineTo(cx+w,foot);g.closePath()};
+  g.save();
+  arch();const gr=g.createLinearGradient(0,top,0,foot);gr.addColorStop(0,'#150d18');gr.addColorStop(.55,'#3a2530');gr.addColorStop(1,'#d9b77a');g.fillStyle=gr;g.fill();
+  g.restore();
+  g.save();arch();g.strokeStyle=INK;g.lineWidth=2;g.stroke();g.restore();
+  g.drawImage(gateSprite(),X-16,Y-32,96,120);
+  /* the leaves hinge on the arch: folded back against the wall by day, met in the middle by night */
+  for(const s of[-1,1]){
+    const edge=cx+s*w,reach=16-(16+w)*night,tip=edge+s*reach,skew=7*(1-night);
+    const y0=top+14+(night*-10),y1=foot;
+    g.save();g.lineWidth=1.8;
+    P([[edge,y0],[tip,y0+skew+night*-7],[tip,y1-skew],[edge,y1]],'#8a5a37');
+    g.strokeStyle='#4f3122';g.lineWidth=1.2;for(let k=1;k<3;k++){const px=edge+s*reach*k/3;g.beginPath();g.moveTo(px,y0+2);g.lineTo(px,y1-2);g.stroke()}
+    for(const h of[y0+9,y1-13])R(Math.min(edge,tip),h,Math.abs(reach),4,1,'#4a4350',null);
+    if(Math.abs(reach)>8)E(tip-s*Math.sign(reach)*4,(y0+y1)/2,2,2,'#f5c542',null);
+    g.restore();
+  }
+}
 function drawCastle(){
   const th=THEMES[S.map];
   /* castle */
-  if(R3)g.drawImage(layer('castle',castleLayer,false),0,0,CW,CH);
+  if(R3)g.drawImage(layer('castle'+openWall().join(''),castleLayer,false),0,0,CW,CH);
   else{R(0,0,CW,OY-T,0,'#3a2a4e',null);R(8,OY-T,CW-16,T,6,th.stone);for(let c=0;c<W;c++)R(OX+c*T+10,4,44,54,20,th.glow)}
+  if(R3&&th.name==='meadow')for(const c of openWall())ribbon(OX+c*T+T/2,OY-60);
   image('wall',8,OY-T,CW-16,T);
   for(let c=0;c<W;c++){
     const x=OX+c*T+T/2;
-    if(S.windows&&S.windows[c]&&S.after[c]){
+    if(S.windows&&S.windows[c]){
       R(x-23,3,46,57,14,'#0000','#ffc933');
-      piece(S.after[c],x,17,.36);piece(S.next[c],x,43,.5);
-    }else if(S.next[c])piece(S.next[c],x,35,.6);
+      if(S.next[c])piece(S.next[c],x,35,.6);
+    }else shutter(x);
   }
 }
 function drawTurrets(){
@@ -434,7 +492,7 @@ function draw(){
     if(!valid(r,c))continue;
     const X=OX+c*T,Y=OY+r*T,shade=(r+c+2)%2;
     if(r<0){
-      if(!crash)if(R3)g.drawImage(gateSprite(),X-16,Y-32,96,120);else R(X+2,Y+2,T-4,T-4,20,'#5a3a35');
+      if(!crash)if(R3)drawGate(X,Y);else R(X+2,Y+2,T-4,T-4,20,'#5a3a35');
       continue}
     if(!image('ground',X,Y,T,T)){if(R3)g.drawImage(tileSprite(shade),X,Y,64,72);else R(X+2,Y+2,T-4,T-4,9,th.ground[shade],null)}
     if(isHill(r,c)&&!image('hill',X,Y,T,T)){if(R3)g.drawImage(hillSprite(),X-8,Y-22,80,100);else E(X+32,Y+42,28,16,th.hill,null)}
@@ -454,6 +512,10 @@ function draw(){
   const aim=drag&&drag.dir?[drag.r+drag.dir[0],drag.c+drag.dir[1]]:null,swapping=aim&&valid(...aim);
   if(swapping)R(OX+aim[1]*T+3,OY+aim[0]*T+3,T-6,T-6,9,'#ffffff55','#fff');
   if(S.gift&&S.gift.hill)for(let a=0;a<H;a++)for(let b=0;b<W;b++)if(canHill(a,b))R(OX+b*T+4,OY+a*T+4,T-8,T-8,8,'#fff2','#ffe27a');
+  if(S.gift&&(S.gift.tower||S.gift.window)){
+    const tower=!!S.gift.tower,glowing='rgba(255,226,122,'+(.25+.15*Math.sin(time*5))+')';
+    for(const c of tower?freeColumns():blindColumns())R(OX+c*T+(tower?6:9),tower?OY-T+2:3,T-(tower?12:18),tower?T-6:56,12,glowing,'#ffe27a');
+  }
   /* pieces */
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c)||!at(r,c)||crash&&r<0)continue;
@@ -462,10 +524,6 @@ function draw(){
     const x=at(r,c),[px,py]=cellXY(r,c),a=anim.get(x)||0;
     {const yy=py-a*T-3-lift(r,c),pop=pops.find(p=>p.r===r&&p.c===c),grow=pop?1+Math.sin(Math.min(1,pop.age*3.5)*3.14)*.3:1;
       piece(x,px,yy-(size(x)-1)*12,.92*size(x)*grow,pose(r+','+c));
-      /* idle life: fuse sparks, frost twinkle, coin glint */
-      const ph=(time*.9+r*.37+c*.61)%1;
-      if(x.k==='coal'&&!x.t&&Math.random()<.08)emit(1,'spark',px+6,yy-20,{speed:40,life:.25,color:'#ffc23d'});
-      if((x.k==='ice'||x.k==='gold')&&ph<.16){const q=Math.sin(ph/.16*3.14)*6,sx=px+((c*13+r*7)%24)-12,sy=yy-8;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(sx-q,sy);g.lineTo(sx+q,sy);g.moveTo(sx,sy-q);g.lineTo(sx,sy+q);g.stroke();g.lineWidth=2.5}
     }
   }
   for(const p of pops){const[px,py]=cellXY(p.r,p.c);g.lineWidth=4*(1-p.age*2);if(g.lineWidth>0){g.strokeStyle='#fff';g.beginPath();g.arc(px,py,20+p.age*60,0,7);g.stroke()}}
@@ -617,7 +675,6 @@ function model(p,kind,t,yaw=0,f=-1,wave=0){
       box(p,44,4,28,md,0,20,0);box(p,11,12,3,m,0,18,15);box(p,3,5,1,dark,0,17,17);
       for(let i=0;i<t*2;i++)cyl(p,5,5,2.5,shiny('#ffc933'),-20+(i%3)*4+(i>2?30:0),1.5+(i%2)*3,19,14)}
   }
-  for(let i=0;i<t;i++)gem(p,4.6,m,(i-(t-1)/2)*11,5,24);
 }
 function pieceSprite(k,t,o){
   let yaw=0,f=-1,wave=0;
@@ -632,7 +689,15 @@ function pieceSprite(k,t,o){
 const chestSprite=(t,i)=>cached('o'+t+i,()=>{model.lid=i/4;try{return snap(96,112,48,80,p=>model(p,'gold',t))}finally{model.lid=0}});
 
 /* ---------- dragons: lofted bodies, scaled hide, two-jointed membrane wings ---------- */
-const DCOL={drake:['#b23a28','#e8a05a','#7e2620'],swift:['#6c4aa8','#cdb2ee','#452c72'],brute:['#3c7a54','#c8cf8a','#24503a'],mother:['#5c1a2e','#c98a3c','#2e0b18']};
+const DCOL={drake:['#b23a28','#e8a05a','#7e2620'],swift:['#6c4aa8','#cdb2ee','#452c72'],brute:['#3c7a54','#c8cf8a','#24503a'],mother:['#5c1a2e','#c98a3c','#2e0b18'],wyrm:['#1f8a8c','#c6ead0','#135559'],crest:['#d0761c','#ffe0a0','#864208']};
+/* body plan of each species */
+const BUILD={
+  drake:{thick:1,head:1,snout:1,wing:.94,horns:'long',tail:'spade'},
+  swift:{thick:.6,head:.75,snout:1.55,wing:1.04,rear:.6,horns:'crest',tail:'fork'},
+  brute:{thick:1.75,head:1.4,snout:.62,wing:.56,horns:'tusk',tail:'club',plates:true},
+  wyrm:{thick:.72,head:.95,snout:1,wing:.52,rear:.42,horns:'whisker',tail:'fin',long:1.12,sway:2.3},
+  crest:{thick:1,head:1,snout:.85,wing:.84,horns:'frill',tail:'spikes',sail:true},
+  mother:{thick:1,head:1,snout:1,wing:1.02,horns:'long',tail:'spade'}};
 let scaleTex=null;
 function scales(){
   if(scaleTex)return scaleTex;
@@ -691,37 +756,62 @@ function wing(p,s,y0,z0,flap,col,hide,span){
   const claw=cone(p,1.5,7,mat('#f0e2c4'),...at3(wrist[0]+1,wrist[1]-4));claw.rotation.x=-Math.PI/2;
 }
 function dragonModel(p,type,f){
-  const[a,b,d]=DCOL[type],ph=f/12*Math.PI*2,y=24+Math.cos(ph)*2.5,big=type==='mother';
+  const[a,b,d]=DCOL[type],K=BUILD[type],ph=f/12*Math.PI*2,y=24+Math.cos(ph)*2.5,big=type==='mother';
   const skin=c=>mat(c,{map:scales(),bumpMap:scales(),bumpScale:.8,flatShading:false,shininess:38,specular:0x554433});
   const hide=skin(a),dark=skin(d),belly=skin(b),horn=mat('#eadbb8',{shininess:60,flatShading:false}),ink=mat('#160a0c');
-  const sway=i=>Math.sin(ph+i*.8)*i*1.7;
-  const thick=type==='brute'?1.25:type==='swift'?.82:1;
+  const sway=i=>Math.sin(ph+i*.8)*i*1.7*(K.sway||1),thick=K.thick,L=K.long||1;
+  /* head parts are measured from the end of the neck, so each species can have its own skull */
+  const hz=z=>-23+(z+23)*K.snout,hr=r=>r*K.head,hx=x=>x*K.head;
   /* tail to neck in one piece */
-  const spine=[[sway(5),y-6,58,.6],[sway(4),y-5,47,2.2],[sway(3),y-3,37,3.6],[sway(2),y-1,27,5.2],[sway(1),y,17,7.5*thick],[0,y+1,7,9.5*thick,.9],[0,y+2,-4,10*thick,.92],[0,y+4,-13,7*thick],[0,y+7,-20,4.8],[0,y+9,-26,4.5]];
+  const spine=[[sway(5),y-6,58*L,.6],[sway(4),y-5,47*L,2.2],[sway(3),y-3,37*L,3.6],[sway(2),y-1,27,5.2*Math.min(thick,1.3)],[sway(1),y,17,7.5*thick],[0,y+1,7,9.5*thick,.9],[0,y+2,-4,10*thick,.92],[0,y+4,-13,7*thick],[0,y+7,-20,4.8*thick],[0,y+9,-26,4.5*Math.min(thick,1.2)]];
   loft(p,spine,hide,16);
-  loft(p,[[sway(3),y-5,36,1],[sway(1),y-4,17,4.5*thick],[0,y-4,4,7*thick,.8],[0,y-3,-8,6.5*thick,.8],[0,y+2,-17,3.6],[0,y+6,-25,3]],belly,10);
+  loft(p,[[sway(3),y-5,36*L,1],[sway(1),y-4,17,4.5*thick],[0,y-4,4,7*thick,.8],[0,y-3,-8,6.5*thick,.8],[0,y+2,-17,3.6*thick],[0,y+6,-25,3]],belly,10);
   /* head: skull, snout, hinged jaw, teeth, eyes */
   const open=Math.max(0,Math.sin(ph))*3;
-  loft(p,[[0,y+9,-23,4.5],[0,y+10.5,-29,7.2,.8],[0,y+10,-35,4.8,.8],[0,y+9,-42,3.4,.75],[0,y+8.5,-46,1.6]],hide,16);
-  loft(p,[[0,y+5,-26,4],[0,y+4-open*.5,-34,3.6,.55],[0,y+3-open,-43,1.4,.55]],belly,10);
+  loft(p,[[0,y+9,-23,hr(4.5)],[0,y+10.5,hz(-29),hr(7.2),.8],[0,y+10,hz(-35),hr(4.8),.8],[0,y+9,hz(-42),hr(3.4),.75],[0,y+8.5,hz(-46),hr(1.6)]],hide,16);
+  loft(p,[[0,y+5,-26,hr(4)],[0,y+4-open*.5,hz(-34),hr(3.6),.55],[0,y+3-open,hz(-43),hr(1.4),.55]],belly,10);
   for(const s of[-1,1]){
-    const eye=ball(p,2.1,mat('#ffd23a',{emissive:0xcc8800}),s*4.6,y+15,-32,10);eye.scale.set(1,.7,1.2);
-    box(p,.7,1,3.2,ink,s*5,y+16.4,-32.2);
-    loft(p,[[s*3,y+16,-34,1.4],[s*5.4,y+17,-30,2],[s*6.5,y+16,-27,.6]],dark,7);
-    ball(p,.9,ink,s*1.7,y+12,-43.5,8);
-    for(let i=0;i<4;i++){const t=cone(p,.7,3.2,horn,s*(3.2-i*.55),y+6.6-open*.2,-34-i*3,6);t.rotation.x=Math.PI}
-    loft(p,[[s*4,y+14,-27,2.3],[s*8,y+19,-20,1.8],[s*10,y+22,-13,1],[s*9.5,y+25,-8,.2]],horn,8);
-    loft(p,[[s*6,y+9,-27,1.4],[s*11,y+10,-21,.9],[s*13,y+12,-17,.2]],horn,7);
+    const eye=ball(p,hr(2.1),mat('#ffd23a',{emissive:0xcc8800}),s*hx(4.6),y+10+hr(5),hz(-32),10);eye.scale.set(1,.7,1.2);
+    box(p,.7,1,hr(3.2),ink,s*hx(5),y+10+hr(6.4),hz(-32.2));
+    ball(p,.9,ink,s*hx(1.7),y+9+hr(3),hz(-43.5),8);
+    for(let i=0;i<4;i++){const t=cone(p,.7,3.2,horn,s*hx(3.2-i*.55),y+6.6-open*.2,hz(-34-i*3),6);t.rotation.x=Math.PI}
+    if(K.horns==='long'){
+      loft(p,[[s*3,y+16,-34,1.4],[s*5.4,y+17,-30,2],[s*6.5,y+16,-27,.6]],dark,7);
+      loft(p,[[s*4,y+14,-27,2.3],[s*8,y+19,-20,1.8],[s*10,y+22,-13,1],[s*9.5,y+25,-8,.2]],horn,8);
+      loft(p,[[s*6,y+9,-27,1.4],[s*11,y+10,-21,.9],[s*13,y+12,-17,.2]],horn,7);
+    }else if(K.horns==='tusk'){
+      loft(p,[[s*hx(4),y+6,hz(-36),2.4],[s*hx(8),y+8,hz(-42),1.8],[s*hx(8.5),y+15,hz(-45),.3]],horn,8);
+      ball(p,3.4,dark,s*hx(4.5),y+17,hz(-30),8);
+    }else if(K.horns==='whisker'){
+      const w=Math.sin(ph+s)*3;
+      loft(p,[[s*3,y+9,hz(-43),1],[s*13,y+11+w,-36,.8],[s*19,y+9-w,-24,.5],[s*21,y+10+w,-12,.2]],mat('#ffd76a'),6);
+      loft(p,[[s*3,y+15,-27,1.6],[s*5,y+20,-20,1],[s*4,y+22,-14,.2]],horn,7);
+    }else if(K.horns==='frill'){
+      for(let i=0;i<5;i++){const q=-.2+i*.42,c=cone(p,2.6,15,i%2?belly:dark,s*(6+Math.cos(q)*8),y+9+Math.sin(q)*11,-22,4);c.rotation.z=s*(q-Math.PI/2);c.scale.z=.35}
+    }
     /* legs tucked for flight, with claws */
     for(const[z,len]of[[-6,.8],[14,1]]){
-      loft(p,[[s*7,y-1,z,4*thick],[s*13*len,y-7,z+4,2.6],[s*12*len,y-12,z+11,1.6]],hide,8);
-      for(const k of[-2.2,0,2.2])cone(p,.8,4.5,horn,s*12*len+k,y-13,z+14,5).rotation.x=Math.PI/2+.4;
+      loft(p,[[s*7*thick,y-1,z,4*thick],[s*13*len*Math.max(1,thick*.85),y-7,z+4,2.6*thick],[s*12*len*Math.max(1,thick*.85),y-12,z+11,1.6*thick]],hide,8);
+      for(const k of[-2.2,0,2.2])cone(p,.8,4.5,horn,s*12*len*Math.max(1,thick*.85)+k,y-13,z+14,5).rotation.x=Math.PI/2+.4;
     }
-    wing(p,s,y+6,-5,ph,[d,a],dark,big?1.02:type==='swift'?1.02:.94);
+    wing(p,s,y+6,-5,ph,[d,a],dark,K.wing);
     if(big)wing(p,s,y+1,12,ph-.7,[d,a],dark,.5);
+    if(K.rear)wing(p,s,y+2,14,ph-1.2,[d,a],dark,K.rear);
   }
-  for(let i=1;i<spine.length-1;i++){const q=spine[i];cone(p,1.2+q[3]*.12,4+q[3]*.55,big?shiny('#ffc34d'):horn,q[0],q[1]+q[3]*.95+1,q[2],6).rotation.x=.55}
-  const tail=spine[0],tip=cone(p,4.5,11,dark,tail[0],tail[1],tail[2]+4,4);tip.rotation.x=Math.PI/2;tip.scale.z=.28;
+  /* crests, spikes and plates */
+  if(K.horns==='crest')loft(p,[[0,y+15,-28,2.6,.5],[0,y+22,-18,2,.4],[0,y+27,-7,.3,.4]],dark,8);
+  if(K.plates){const rockm=mat('#9a9aa4'),moss=mat('#7f9a55');
+    for(const[x,z,r]of[[0,-9,7],[0,3,9],[0,15,7.5],[-11,-1,5.5],[11,-1,5.5],[-9,11,4.5],[9,11,4.5],[0,26,4.5]])gem(p,r,r>6?rockm:moss,x,y+(x?10:14)-(z>20?7:0),z).scale.y=.7;
+  }else if(K.sail){
+    for(let i=1;i<spine.length-2;i++){const q=spine[i],h=6+Math.sin(i/7*Math.PI)*19,c=cone(p,4.6,h,i%2?belly:dark,q[0],q[1]+q[3]*.8+h/2-1,q[2],4);c.scale.x=.22;c.rotation.x=.25}
+  }else for(let i=1;i<spine.length-1;i++){const q=spine[i];cone(p,1.2+q[3]*.12,4+q[3]*.55,big?shiny('#ffc34d'):horn,q[0],q[1]+q[3]*.95+1,q[2],6).rotation.x=.55}
+  /* tail tip */
+  const[tx,ty,tz]=spine[0];
+  if(K.tail==='spade'){const tip=cone(p,4.5,11,dark,tx,ty,tz+4,4);tip.rotation.x=Math.PI/2;tip.scale.z=.28}
+  else if(K.tail==='club'){ball(p,8,dark,tx,ty,tz-4,10);for(let i=0;i<6;i++){const q=i/6*6.28,c=cone(p,2.4,8,horn,tx+Math.cos(q)*9,ty+Math.sin(q)*9,tz-4,5);c.rotation.z=q-Math.PI/2}}
+  else if(K.tail==='fork')for(const s of[-1,1])loft(p,[[tx,ty,tz-2,1.6,.4],[tx+s*7,ty,tz+7,2.4,.25],[tx+s*13,ty,tz+13,.2,.2]],belly,8);
+  else if(K.tail==='fin')loft(p,[[tx,ty,tz-10,.8],[tx,ty+3,tz-1,6,.18],[tx,ty,tz+9,.3,.2]],belly,8);
+  else for(const[x,dy]of[[-1,0],[1,0],[0,1]]){const c=cone(p,1.8,13,horn,tx+x*5,ty+dy*5,tz,5);c.rotation.z=-x*1.2;c.rotation.x=.5}
   if(big){const gold=shiny('#ffc933');
     for(const s of[-1,1])loft(p,[[s*2,y+17,-28,2],[s*5,y+27,-21,1.4],[s*4,y+32,-13,.2]],gold,8);
     for(let i=0;i<3;i++)cone(p,1.3,6+(i===1?3:0),gold,(i-1)*3,y+18,-31,6);
@@ -737,7 +827,6 @@ const floeSprite=t=>cached('floe'+t,()=>snap(88,110,44,74,p=>{
   const ic=mat('#bdefff',{shininess:110,specular:0xffffff,emissive:0x1d4a63}),white=mat('#f4feff',{emissive:0x39525f}),deep=mat('#66c6ea',{emissive:0x0d3050});
   cyl(p,31,35,6,white,0,1,0,7);
   for(const[x,z,r,h,m]of[[0,-6,17,22+t*5,ic],[-17,8,11,12+t*3,white],[17,6,12,14+t*3,deep],[5,15,8,9+t,ic]]){const o=gem(p,1,m,x,h*.55,z);o.scale.set(r,h,r);o.rotation.y=x}
-  const metal=shiny(TM[t][0]);for(let i=0;i<t;i++)gem(p,4,metal,(i-(t-1)/2)*11,7,30);
 },false));
 
 /* ---- terrain ---- */
@@ -759,6 +848,7 @@ function waterLayer(p,th){
     else if(th.name==='desert'){if(i%2){rock(p,9,mat(th.rim),a,-4,b);rock(p,5,mat(th.stone),a+11,-4,b+4)}}
     else{cyl(p,10+i%3*4,13+i%3*4,4,mat('#d7ecff'),a,-4,b,6).rotation.y=i}}
 }
+const openWall=()=>[...Array(W).keys()].filter(c=>!turretSpots().includes(c)&&!map().gates.includes(c));
 function castleLayer(p,th){
   const stone=mat(th.stone),trim=mat(th.trim),dark=mat('#241a2a');
   /* keep with the preview windows */
@@ -776,9 +866,10 @@ function castleLayer(p,th){
   box(p,CW-6,5,d+5,trim,CW/2,41,zf-d/2);
   for(let y=0;y<2;y++)for(let x=0;x<14;x++)box(p,33,14,3,mat(th.trim,{transparent:true,opacity:.55}),12+x*38+y*19,11+y*18,zf+1);
   for(let x=14;x<CW;x+=27){box(p,15,11,9,trim,x,49,zf-d+5);if(th.name==='frost')box(p,16,3,10,mat('#eef6ff'),x,56,zf-d+5)}
-  if(th.name==='meadow')for(const x of[96,208,330,440]){box(p,17,26,2,mat('#b83b4a'),x,27,zf+4);cone(p,8.5,9,mat('#b83b4a'),x,11,zf+4,3).rotation.z=Math.PI}
-  if(th.name==='desert')for(const x of[96,210,310,424]){cyl(p,6,4,9,mat('#2f7f86'),x,48,zf-12);ball(p,5,mat('#e9d28a'),x,55,zf-12)}
-  if(th.name==='frost')for(const x of[96,208,330,440]){box(p,5,12,5,dark,x,28,zf+4);cone(p,5,12,mat('#ffad3d',{emissive:0xff7a00}),x,41,zf+4,7)}
+  /* wall hangings go only where no tower or gate stands in front of them */
+  const open=openWall().map(c=>OX+c*T+T/2);
+  if(th.name==='desert')for(const x of open){cyl(p,6,4,9,mat('#2f7f86'),x,48,zf-12);ball(p,5,mat('#e9d28a'),x,55,zf-12)}
+  if(th.name==='frost')for(const x of open){box(p,5,12,5,dark,x,49,zf+4);cone(p,5,12,mat('#ffad3d',{emissive:0xff7a00}),x,62,zf+4,7)}
 }
 function boardLayer(p,th){
   const y0=OY-2,y1=OY+H*T+5,z=(y0+y1)/2/SE,d=(y1-y0)/SE,cx=OX+W*T/2;
@@ -794,14 +885,13 @@ const tileSprite=shade=>cached('t'+shade,()=>snap(64,72,32,32,(p,th)=>{
 const hillSprite=()=>cached('hill',()=>snap(80,100,40,54,(p,th)=>{
   const top=mat(th.name==='meadow'?'#b9d65a':th.name==='desert'?'#f0cd85':'#ffffff'),side=mat(th.name==='meadow'?'#8a6238':th.name==='desert'?'#a9502f':'#7f9cc4');
   for(const[r,y]of[[31,0],[28,10],[25,20]]){cyl(p,r-2,r+1,9,side,0,y+4.5,0,12);cyl(p,r-1,r-1,2.5,top,0,y+10,0,12)}
-  for(const[x,z]of[[-27,18],[27,14]])rock(p,5,mat(th.trim),x,3,z)},false));
+},false));
 const bergSprite=()=>cached('berg',()=>snap(80,100,40,54,p=>{
   const ic=mat('#b9f1ff',{shininess:110,specular:0xffffff,emissive:0x1d4a63});
   box(p,58,4,70,mat('#dff8ff',{transparent:true,opacity:.85}),0,1,0);
   for(const[x,z,r,h]of[[-23,-20,7,17],[23,-24,6,12],[24,24,7,11],[-24,27,5,8]]){const o=gem(p,1,ic,x,h*.7,z);o.scale.set(r,h,r);o.rotation.y=.5}},false));
 const gateSprite=()=>cached('gate',()=>snap(96,120,48,84,(p,th)=>{
   const stone=mat(th.stone),trim=mat(th.trim),d=58/SE;
-  box(p,60,4,d,mat('#6b4a3c'),0,44,-2);for(let i=-2;i<=2;i++)box(p,1.5,4.4,d,mat('#4a3128'),i*11,44.2,-2);
   for(const s of[-1,1]){box(p,9,62,13,trim,s*33,31,d/2-6);box(p,8,54,13,stone,s*33,27,-d/2+4);
     if(th.name==='desert')ball(p,7,mat('#2f7f86'),s*33,66,d/2-6);else cone(p,9,13,mat(th.roof),s*33,68,d/2-6,4)}
   box(p,60,8,10,trim,0,56,-d/2+4);
@@ -1129,7 +1219,7 @@ function drawNight(){
   /* lamps in the windows and torches on the wall */
   if(!crash){
     g.globalCompositeOperation='lighter';
-    for(let c=0;c<W;c++)glow(OX+c*T+T/2,32,40,'#ffb34755');
+    for(let c=0;c<W;c++)if(S.windows&&S.windows[c])glow(OX+c*T+T/2,32,40,'#ffb34755');
     for(let c=0;c<=W;c++){const x=Math.max(16,Math.min(CW-16,OX+c*T)),f=Math.sin(time*11+c*2.1)*3;
       glow(x,OY-24,30+f,'#ff8a2a88');g.fillStyle='#ffd36b';g.beginPath();g.ellipse(x,OY-26-f*.3,3,6+f*.5,0,0,7);g.fill()}
   }
@@ -1142,7 +1232,7 @@ function startCrash(mine,breachX){
   drawOn(x,()=>{
     g.lineWidth=2.5;
     drawCastle();
-    for(const col of map().gates){if(R3)g.drawImage(gateSprite(),OX+col*T-16,OY-T-32,96,120);else R(OX+col*T+2,OY-T+2,T-4,T-4,20,'#5a3a35')}
+    for(const col of map().gates){if(R3)drawGate(OX+col*T,OY-T);else R(OX+col*T+2,OY-T+2,T-4,T-4,20,'#5a3a35')}
     drawTurrets();
     g.globalCompositeOperation='source-atop';g.fillStyle='#070c2c55';g.fillRect(0,0,CW,TOP);
   });
@@ -1246,7 +1336,7 @@ function describe(r,c){
   const name=TIER[x.t]+' '+NAMES[x.k][1],up=x.t<3?' Line up 3 to upgrade.':' Top tier.';
   if(x.k==='gold')return name+': tap again to open for +'+CHEST[S.rich?'rich':'standard'][x.t]+' swaps.'+up;
   if(x.k==='ice')return name+': slows dragons flying over it'+(hill?', and longer thanks to the hill':'')+'. From the front row, push it down into the water to make an iceberg.'+up;
-  const what={stone:'shoots the tiles all around it',wood:'shoots up, down, left and right. Push it up into a castle turret to arm it',coal:'fires along its whole row'}[x.k];
+  const what={stone:'shoots everything within '+(x.t+(hill?1:0))+' square'+(x.t+(hill?1:0)>1?'s':'')+'. Upgrades make it faster and longer-ranged',wood:'shoots up and down its column. Push it up into a castle turret to arm it',coal:'fires along its whole row'}[x.k];
   return name+': '+what+'.'+hill+up;
 }
 
@@ -1271,10 +1361,19 @@ const snapXY=d=>[OX+(d.c+d.dir[1])*T+T/2,OY+(d.r+d.dir[0])*T+T/2+(d.r+d.dir[0]==
 cv.addEventListener('pointerdown',e=>{
   if(battle||busy||S.over||drag||swapsLeft()<1&&!S.gift&&!chestOnBoard())return;
   const[x,y]=point(e),h=hit(x,y);
+  if(S.gift&&(S.gift.tower||S.gift.window)){placeOnCastle(x,y);return}
   if(!h||!h.cell||!at(...h.cell)){sel=null;return}
   drag={r:h.cell[0],c:h.cell[1],sx:x,sy:y,dir:null,moved:false,id:e.pointerId};
   try{cv.setPointerCapture(e.pointerId)}catch(err){}
 });
+function placeOnCastle(x,y){
+  const c=Math.floor((x-OX)/T),tower=!!S.gift.tower;
+  if(y>=OY||!(tower?addTower(c):addWindow(c))){say(giftHint());return}
+  S.gift=null;sel=null;const px=OX+c*T+T/2,py=tower?OY-T/2:32;
+  emit(26,'spark',px,py,{speed:150,life:.7,color:'#ffd34d'});emit(10,'smoke',px,py+10,{speed:45,life:1,size:8,color:'#b9ab98'});sfx.merge(3);
+  say(tower?'A new castle tower stands over column '+(c+1)+'.':'The window over column '+(c+1)+' is open.');
+  if(S.reward){S.reward.stage='bonus';save();hud();showReward()}else{save();hud()}
+}
 function steer(e){
   const[x,y]=point(e),dx=x-drag.sx,dy=y-drag.sy;
   if(Math.hypot(dx,dy)<18){drag.dir=null;return}
@@ -1339,9 +1438,27 @@ function modal(html,buttons){
   $('veil').style.display='flex';
 }
 function start(m){newRun(m);retheme();battle=null;sel=null;anim.clear();resetFx();save();hud();say('Swap neighboring tiles. Line up 3 to build.')}
+/* a picture of each map's opening board, drawn by the game itself and then thrown away */
+function thumbnail(i){
+  const keep={S,cache,night,crash,sel,shake,parts,floats,pops,opening,dying,shells};
+  const out=document.createElement('canvas');out.width=260;out.height=280;
+  try{
+    newRun(i);cache={};night=0;crash=null;sel=null;shake=0;parts=[];floats=[];pops=[];opening=[];dying=[];shells=[];
+    draw();out.getContext('2d').drawImage(cv,0,0,cv.width,cv.height*560/CH,0,0,260,280);
+  }finally{({S,cache,night,crash,sel,shake,parts,floats,pops,opening,dying,shells}=keep)}
+  return out;
+}
 function mapMenu(){
-  modal('<h1>Choose a map</h1><p>Starting a map ends your current run.</p><p>Chest rewards: <b>'+CHEST[S.rich?'rich':'standard'].slice(1).join(' / ')+'</b> swaps</p>',
-    MAPS.map((m,i)=>[m.name,()=>start(i)]).concat([['Switch chest rewards',()=>{S.rich=!S.rich;save();mapMenu()}],['Back',null]]));
+  modal('<h1>Choose a map</h1><p>Starting a map ends your current run.</p><div class="maps"></div><p>Chest rewards: <b>'+CHEST[S.rich?'rich':'standard'].slice(1).join(' / ')+'</b> swaps</p>',
+    [['Switch chest rewards',()=>{S.rich=!S.rich;save();mapMenu()}],['Back',null]]);
+  const row=$('card').querySelector('.maps');
+  MAPS.forEach((m,i)=>{
+    const b=document.createElement('button'),lv=LEVELS[m.level];
+    b.onclick=()=>{$('veil').style.display='none';start(i)};
+    b.appendChild(thumbnail(i));
+    el('span',m.name,b);el('span',lv.name+' '+'★'.repeat(m.level+1)+'☆'.repeat(2-m.level),b).style.color=['#8ee08e','#ffc34d','#ff8a7a'][m.level];
+    row.appendChild(b);
+  });
 }
 function help(){
   modal(`<h1>Emberwall</h1><p>Build defenses and hold off the dragons for as many days as you can.</p><ul>
@@ -1349,20 +1466,23 @@ function help(){
   <li>3 in a line build or upgrade: Bronze → Silver → Gold.</li>
   <li>Bonus swaps: matching 4, 5 or 6+ gives 2, 4 or 8. A 2nd, 3rd or 4th+ chain also gives 2, 4 or 8.</li>
   <li>Stone → watchtower, logs → arrow turret, gunpowder → cannon, ice → slowing wall, gold → swap chest.</li>
+  <li>The closer a dragon is, the harder a weapon hits it: 150% point blank, 25% less for each square away, never under 40%. Weapons also reload faster the closer it is.</li>
+  <li>Five kinds of dragon arrive as the days pass, and each map has its own difficulty.</li>
+  <li>Arrow turrets shoot up and down their column. Cannons shoot along their whole row. Watchtowers shoot all around, and each upgrade adds range and speed.</li>
   <li>Only tiles at the left, right or front edge can be pushed into the water.</li>
   <li>Push an ice wall down from the front row into the water to make a permanent iceberg.</li>
   <li>Push plain stone up from the top row into the castle to heal. Push an arrow turret up into the castle turret above it to arm it.</li>
   <li>Gates (×2) hold an extra tile but take double damage.</li>
-  <li>Hills are a Mother Dragon reward. A weapon on a hill stands higher and reaches farther. Ice patches are icebergs and slow like a Silver wall.</li>
-  <li>The lit windows show what drops into each column next.</li>
+  <li>Hills are a Mother Dragon reward. A weapon on a hill stands higher and reaches farther.</li>
+  <li>Castle windows start shuttered. An open one shows what drops into its column next.</li>
   <li>Tap a tile to see its range. Tap a chest twice to open it.</li>
   <li>Every 7th day the Mother Dragon attacks alone. You are warned the day before.</li>
-  <li>Defeat her to add a castle tower or a second window, plus a bonus: more hearts or a Gold weapon.</li></ul>`,[['Play',null]]);
+  <li>Defeat her to add a castle tower or open a window, plus a bonus: more hearts or a Gold weapon.</li></ul>`,[['Play',null]]);
 }
 /* ---------- custom art and sounds, kept in this browser ---------- */
 const ART=[];
 for(const k of KINDS)for(let t=0;t<4;t++)ART.push([k+'-'+t,t?TIER[t]+' '+NAMES[k][1]:NAMES[k][0]]);
-for(const d of ['drake','swift','brute','mother'])ART.push(['dragon-'+d,d[0].toUpperCase()+d.slice(1)+' dragon']);
+for(const d in SPECIES)ART.push(['dragon-'+d,SPECIES[d].name]);
 ART.push(['ground','Ground tile'],['hill','Hill tile'],['iceberg','Iceberg tile'],['wall','Castle wall'],['moat','Moat background']);
 const SOUNDS=[['music','Song (loops)']].concat([['swap','Swap'],['merge','Merge'],['chest','Chest opening'],['splash','Discard splash'],['cannon','Cannon fire'],['impact','Cannonball blast'],['bow','Bow shot'],['thud','Arrow hit'],['catapult','Catapult throw'],['crunch','Rock hit'],['roar','Dragon roar'],['motherRoar','Mother dragon roar'],['fire','Fire breath'],['warning','Mother warning'],['alarm','Out of swaps horn'],['die','Dragon falls'],['flap','Wing beat'],['freeze','Frost slow'],['hurt','Castle hit'],['error','Not allowed']].map(a=>['sfx-'+a[0],a[1]]));
 const isSound=id=>id==='music'||id.startsWith('sfx-');
@@ -1461,13 +1581,13 @@ $('skin').onclick=()=>skins();
 $('help').onclick=help;$('top').onclick=()=>leaders();$('menu').onclick=mapMenu;
 
 function showReward(){
-  const R_=S.reward;if(!R_||S.gift&&S.gift.hill)return;
+  const R_=S.reward;if(!R_||S.gift&&!S.gift.k)return;
   const done=()=>{S.reward=null;save();hud()};
   if(R_.stage==='slot'){
     const choices=[];
     const next=()=>{R_.stage='bonus';save();hud();showReward()};
-    if(freeColumns().length)choices.push(['Castle tower (comes with Bronze bows)',()=>{const c=addTower();say('A new castle tower stands over column '+(c+1)+'.');next()}]);
-    if(blindColumns().length)choices.push(['Extra window (see one more drop)',()=>{const c=addWindow();say('Column '+(c+1)+' now shows its next two tiles.');next()}]);
+    if(freeColumns().length)choices.push(['Castle tower (comes with Bronze bows)',()=>{S.gift={tower:true};save();hud();say(giftHint())}]);
+    if(blindColumns().length)choices.push(['Open a window (see one column’s next drop)',()=>{S.gift={window:true};save();hud();say(giftHint())}]);
     if(hillRoom())choices.push(['Hill (raises a weapon and adds 1 range)',()=>{S.gift={hill:true};save();hud();say(giftHint())}]);
     if(!choices.length){next();return}
     modal('<h1>Mother Dragon defeated!</h1><p>Choose your castle reward.</p>',choices);
@@ -1479,7 +1599,7 @@ function showReward(){
   }
   sfx.merge(3);
 }
-const giftHint=()=>S.gift.hill?'Tap any board square to raise your hill there.':'Tap a basic tile to place your Gold '+NAMES[S.gift.k][1]+'.';
+const giftHint=()=>S.gift.tower?'Tap a highlighted spot on the wall to build your tower there.':S.gift.window?'Tap the shuttered window you want to open.':S.gift.hill?'Tap any board square to raise your hill there.':'Tap a basic tile to place your Gold '+NAMES[S.gift.k][1]+'.';
 const SCORES='emberwall-scores',WHO='emberwall-name';
 let memory=[];
 function scores(){try{const l=JSON.parse(localStorage.getItem(SCORES));if(Array.isArray(l))return l}catch(e){}return memory}
