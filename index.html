@@ -31,6 +31,10 @@ button:disabled{opacity:.45;cursor:default}
 #card.danger{background:#2a0a12;color:#ffe9c4;border:4px solid #ffb327;text-align:center}
 #card.danger h1{font-size:38px;color:#ff5a3d;text-transform:uppercase;line-height:1.1}
 #card.danger .big{font-size:64px}
+#card table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+#card th,#card td{text-align:left;padding:3px 5px;border-bottom:1px solid #0002}
+#card tr.me{background:#ffd34d88;font-weight:bold}
+#card input{font:inherit;padding:5px 8px;border-radius:8px;border:2px solid #7b5e91;width:100%;-webkit-user-select:text;user-select:text}
 #veil{position:fixed;inset:0;background:#160f22dd;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
 #card{background:#f6ead2;color:#2c2038;border-radius:16px;padding:20px;max-width:440px;max-height:90vh;overflow:auto}
 #card h1{font-size:28px;margin-bottom:6px}
@@ -47,6 +51,7 @@ button:disabled{opacity:.45;cursor:default}
   <div id="bar">
     <button id="help" aria-label="How to play">?</button>
     <button id="menu">Maps</button>
+    <button id="top">Leaders</button>
     <button id="skin">Skins</button>
     <button id="fast" aria-label="Speed">1×</button>
     <button id="mus"></button>
@@ -92,7 +97,7 @@ const isBerg=(r,c)=>map().bergs.some(p=>p[0]===r&&p[1]===c);
 const roll=()=>{let n=Math.random()*100;for(let i=0;i<5;i++){n-=WEIGHT[i];if(n<0)return{k:KINDS[i],t:0}}return{k:'stone',t:0}};
 
 function newRun(m){
-  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],turrets:{},floes:{},extra:[],windows:{},after:[],bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
+  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],slain:0,turrets:{},floes:{},extra:[],windows:{},after:[],bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
   for(let i=0;i<=H;i++)S.grid.push(Array(W).fill(null));
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c))continue;
@@ -218,6 +223,9 @@ function momColumn(){
   if(S.momDay!==S.day){S.momDay=S.day;S.momCol=1+Math.floor(Math.random()*(W-2))}
   return S.momCol;
 }
+/* size: 4, 5, 6+ tiles. chain: 2nd, 3rd, 4th+ cascade */
+const sizeBonus=n=>n<4?0:[2,4,8][Math.min(n-4,2)];
+const chainBonus=k=>k<2?0:[2,4,8][Math.min(k-2,2)];
 function makeWave(day){
   const list=[],n=2+Math.floor(day*.7),hp=7+day*2.8+day*day*.5;
   for(let i=0;i<n;i++){
@@ -470,7 +478,7 @@ function draw(){
     const[px,py]=snapXY(drag),x=at(drag.r,drag.c);
     piece(x,px,py-6,1.05*size(x));
   }
-  for(const f of floats){g.globalAlpha=Math.max(0,1-f.age);g.font='bold 20px Georgia';g.textAlign='center';g.lineWidth=4;g.strokeStyle=INK;g.strokeText(f.text,f.x,f.y-f.age*30);g.fillStyle=f.color;g.fillText(f.text,f.x,f.y-f.age*30);g.globalAlpha=1;g.lineWidth=2.5}
+  for(const f of floats){f.x=Math.max(70,Math.min(CW-70,f.x));g.globalAlpha=Math.max(0,1-f.age);g.font='bold 20px Georgia';g.textAlign='center';g.lineWidth=4;g.strokeStyle=INK;g.strokeText(f.text,f.x,f.y-f.age*30);g.fillStyle=f.color;g.fillText(f.text,f.x,f.y-f.age*30);g.globalAlpha=1;g.lineWidth=2.5}
   g.restore();
 }
 
@@ -1097,24 +1105,33 @@ function hud(){
   $('swaps').textContent='⇄ '+swapsLeft();
   $('hearts').innerHTML='♥ '+S.hp+'<small> / '+maxHp()+'</small>';
   $('day').textContent='☀ '+S.day;
-  $('menu').disabled=$('skin').disabled=!!battle||busy;
+  $('menu').disabled=$('skin').disabled=$('top').disabled=!!battle||busy;
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function resolve(prefer){
   busy=true;hud();
+  let chain=0,earned=0;
   for(;;){
     const moves=settle();
     for(const m of moves)anim.set(m.x,m.d);
     while(anim.size)await wait(30);
     const made=mergeStep(prefer);
     if(!made)break;
+    chain++;
+    const reward=(x,y,n,label)=>{S.bank+=n;earned+=n;floats.push({x,y:y-24,text:label+' +'+n,color:'#7dffb0',age:0})};
     for(const m of made){
+      const big=sizeBonus(m.from.length);
+      if(big){const[bx,by]=cellXY(m.r,m.c);reward(bx,by,big,m.from.length+' in a row!')}
       pops.push({r:m.r,c:m.c,age:0});{const[ex,ey]=cellXY(m.r,m.c);emit(12,'spark',ex,ey-10,{speed:130,life:.45,color:METAL[m.v.t][0]})}
       const[x,y]=cellXY(m.r,m.c);floats.push({x,y,text:TIER[m.v.t]+' '+NAMES[m.v.k][1],color:METAL[m.v.t][0],age:0});
       sfx.merge(m.v.t);
     }
+    const link=chainBonus(chain);
+    if(link){const[bx,by]=cellXY(made[0].r,made[0].c);reward(bx,by-18,link,'Chain ×'+chain)}
+    hud();
     await wait(220);
   }
+  if(earned)say('Bonus: +'+earned+' swaps.');
   busy=false;hud();save();
 }
 
@@ -1219,9 +1236,10 @@ function mapMenu(){
     MAPS.map((m,i)=>[m.name,()=>start(i)]).concat([['Switch chest rewards',()=>{S.rich=!S.rich;save();mapMenu()}],['Back',null]]));
 }
 function help(){
-  modal(`<h1>Emberwall</h1><p>Build defenses, then hold off the dragons. Survive 15 days to win.</p><ul>
+  modal(`<h1>Emberwall</h1><p>Build defenses and hold off the dragons for as many days as you can.</p><ul>
   <li>Flick a tile up, down, left or right to swap it one space. 8 swaps a day. When they run out, a horn sounds and the dragons attack.</li>
   <li>3 in a line build or upgrade: Bronze → Silver → Gold.</li>
+  <li>Bonus swaps: matching 4, 5 or 6+ gives 2, 4 or 8. A 2nd, 3rd or 4th+ chain also gives 2, 4 or 8.</li>
   <li>Stone → watchtower, logs → arrow turret, gunpowder → cannon, ice → slowing wall, gold → swap chest.</li>
   <li>Only tiles at the left, right or front edge can be pushed into the water.</li>
   <li>Push an ice wall down from the front row into the water to make a permanent iceberg.</li>
@@ -1332,7 +1350,7 @@ function skins(note){
   $('veil').style.display='flex';
 }
 $('skin').onclick=()=>skins();
-$('help').onclick=help;$('menu').onclick=mapMenu;
+$('help').onclick=help;$('top').onclick=()=>leaders();$('menu').onclick=mapMenu;
 
 function showReward(){
   const R_=S.reward;if(!R_)return;
@@ -1352,14 +1370,57 @@ function showReward(){
   }
   sfx.merge(3);
 }
+const SCORES='emberwall-scores',WHO='emberwall-name';
+let memory=[];
+function scores(){try{const l=JSON.parse(localStorage.getItem(SCORES));if(Array.isArray(l))return l}catch(e){}return memory}
+function keep(list){memory=list;try{localStorage.setItem(SCORES,JSON.stringify(list))}catch(e){}}
+const better=(a,b)=>b.day-a.day||b.slain-a.slain||a.when-b.when;
+/* add this run; returns the entry if it made the top ten */
+function record(){
+  let who='Player';try{who=localStorage.getItem(WHO)||who}catch(e){}
+  const entry={name:who,day:S.day,slain:S.slain||0,map:map().name,when:Date.now()};
+  const list=scores().concat(entry).sort(better).slice(0,10);
+  keep(list);return list.includes(entry)?entry:null;
+}
+function rename(entry,name){
+  name=name.trim().slice(0,14)||'Player';
+  try{localStorage.setItem(WHO,name)}catch(e){}
+  keep(scores().map(e=>e.when===entry.when?Object.assign({},e,{name}):e));
+}
+const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.appendChild(n);return n};
+function board(mine){
+  const list=scores(),table=el('table');
+  if(!list.length){const p=el('p','No runs finished yet. Your first fallen castle will appear here.');return p}
+  const head=el('tr',undefined,table);for(const h of ['#','Name','Day','Mothers','Map'])el('th',h,head);
+  list.forEach((e,i)=>{const tr=el('tr',undefined,table);if(mine&&e.when===mine.when)tr.className='me';for(const v of [i+1,e.name,e.day,e.slain,e.map])el('td',String(v),tr)});
+  return table;
+}
+function leaders(){
+  modal('<h1>Leaderboard</h1><p>Best runs on this device, by days survived.</p>',[['Close',()=>{if(S.over)start(S.map)}]]);
+  const card=$('card'),close=card.lastChild;card.insertBefore(board(),close);
+  if(!S.over)card.insertBefore(el('p','Current run: day '+S.day+' on '+map().name+'.'),close);
+}
+function fallen(){
+  const mine=record(),day=S.day,where=map().name;
+  const finish=fn=>()=>{if(mine)rename(mine,$('who').value);fn()};
+  modal('<h1>The castle has fallen</h1><p>You reached day '+day+' on '+where+'.</p>',[['Try again',finish(()=>start(S.map))],['Choose a map',finish(mapMenu)]]);
+  const card=$('card'),first=card.querySelector('button');
+  if(mine){
+    const label=el('label','Your name for the leaderboard: '),input=el('input',undefined,label);
+    input.id='who';input.maxLength=14;input.value=mine.name;
+    card.insertBefore(label,first);
+    const table=board(mine);card.insertBefore(table,first);
+    input.oninput=()=>{rename(mine,input.value);const cell=table.querySelector('.me td:nth-child(2)');if(cell)cell.textContent=input.value.trim()||'Player'};
+  }
+}
 async function endBattle(){
   const slain=battle.dragons.some(d=>d.type==='mother'&&d.hp<=0);
   battle=null;
-  if(S.over){save();hud();modal('<h1>The castle has fallen</h1><p>You reached day '+S.day+' on '+map().name+'.</p>',[['Try again',()=>start(S.map)],['Choose a map',mapMenu]]);return}
+  if(slain)S.slain=(S.slain||0)+1;
+  if(S.over){save();hud();fallen();return}
   S.day++;S.daily=DAILY;if(slain)startReward();hud();save();
   if(slain){showReward();return}
-  if(S.day===16&&!S.won){S.won=true;save();modal('<h1>Victory!</h1><p>'+map().name+' survived 15 days.</p>',[['Keep going (endless)',null],['Choose a map',mapMenu]])}
-  else{say('Dawn of day '+S.day+'. '+DAILY+' fresh swaps.');if(motherDay(S.day+1))warnMother()}
+  say('Dawn of day '+S.day+'. '+DAILY+' fresh swaps.');if(motherDay(S.day+1))warnMother();
 }
 
 let last=performance.now();

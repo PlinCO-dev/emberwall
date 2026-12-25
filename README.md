@@ -7,7 +7,9 @@ Download `index.html` and open it in a modern browser.
 
 - Swap a tile one space up, down, left or right. Line up 3 to build or upgrade.
 - When your swaps run out, the dragons attack.
+- Matching 4 or more, or setting off chain reactions, earns bonus swaps.
 - Every 7th day the Mother Dragon arrives.
+- Play is endless. A leaderboard on your device keeps your best runs.
 - Press `?` in the game for the full rules.
 
 ## Third-party material
