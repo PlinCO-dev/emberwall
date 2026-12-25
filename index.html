@@ -6,6 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#241a33">
 <title>Emberwall</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM1YTJjNWUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyNDFhMzMiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZiIgeDI9IjAiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjZmY1YTJhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZiMDJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9InVybCgjYikiLz48cGF0aCBkPSJNMzMgM2MzIDkgMTUgMTQgMTUgMjcgMCA5LTcgMTUtMTYgMTVzLTE2LTYtMTYtMTVjMC02IDMtMTAgNi0xMyAwIDQgMSA2IDQgNyAwLTggMi0xNSA3LTIxeiIgZmlsbD0idXJsKCNmKSIvPjxwYXRoIGQ9Ik0zMyAxOWMxIDUgNyA4IDcgMTUgMCA1LTMgOC04IDhzLTgtMy04LThjMC0zIDEtNSAzLTcgMSAyIDIgMyAzIDMgMC00IDEtOCAzLTExeiIgZmlsbD0iI2ZmZTk4YSIvPjxwYXRoIGQ9Ik02IDM0aDExdjZoOXYtNmgxMnY2aDl2LTZoMTF2MTZjMCA0LTQgOC04IDhIMTRjLTQgMC04LTQtOC04eiIgZmlsbD0iI2U2ZDNhYyIvPjxwYXRoIGQ9Ik02IDQ3aDUydjNINnoiIGZpbGw9IiNiMzk3NjgiLz48cGF0aCBkPSJNMjUgNTh2LTZhNyA3IDAgMCAxIDE0IDB2NnoiIGZpbGw9IiMyYzIwMzgiLz48L3N2Zz4=">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#241a33;color:#f6ead2;font:15px/1.4 Georgia,serif;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
@@ -1520,7 +1523,7 @@ function yuleModel(q){
   }
   if(t>3){const[y,z,r]={stone:[36,17,6.5],wood:[14,17,7],coal:[10,19,6.5],ice:[16,14,8]}[kind];jewel(p,y,z,r)}
 }
-const yule={name:'Winterfest',snow:true,
+const yule={name:'Winterfest',snow:true,carols:true,
   ui:['#8a1f2e','#e8c25a','#fff6ea'],fire:['#fffbe0','#ff5a4a','#2f9a50'],doors:['#2f6b45','#1c4029','#d9b45a','#ffd23f'],doorway:'#ffcf8a',
   themes:[
    {name:'village',page:'#12283a',water:'#3c86b4',ripple:'#c4e8f8',ground:['#a3bad0','#94adc6'],dirt:'#6b4a3c',rim:'#e8f0f8',stone:'#a8483c',trim:'#e6eef6',roof:'#d8283c',glow:'#ffe08a',hill:'#cddcea',sun:'#fff0dc',sky:'#dbe9ff',low:'#4a5a78',power:.9},
@@ -1595,6 +1598,7 @@ function endHoliday(){if(lookId===HOLIDAY.id&&!holiday()){dress();retheme()}}
 /* put a skin on; the caller redraws */
 function wear(id){
   if(!R3||!lookOpen(id))id='classic';
+  if(look.carols!==LOOKS[id].carols)beat=0;
   lookId=id;look=LOOKS[id];
   const css=document.documentElement.style;['--btn','--edge','--btntext'].forEach((v,i)=>look.ui?css.setProperty(v,look.ui[i]):css.removeProperty(v));
 }
@@ -1637,6 +1641,28 @@ function audio(){
 function tone(f,dur,type='triangle',vol=.08,when=0){if(!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=Math.max(ac.currentTime,when);o.type=type;o.frequency.value=f;a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(a).connect(bus);o.start(t);o.stop(t+dur)}
 const hz=n=>220*Math.pow(2,n/12);
 const TUNE=[0,null,7,3,5,null,3,2,0,null,3,7,10,8,7,null,8,null,3,8,7,null,5,3,2,null,5,8,7,null,null,null],BASS=[-24,-19,-16,-17];
+/* two old carols for Winterfest, both long out of copyright: the Jingle Bells chorus (1857) and Deck the Halls.
+   one token is an eighth note, '.' holds; chords change once a bar */
+const PITCH={g:10,b:14,c:15,d:17,e:19,f:20,F:21,G:22,A:24,B:26,C:27},ROOT={C:-9,F:-4,G:-2,D:-7};
+const bars=t=>t.replace(/[|\s]/g,'').split('').map(k=>k==='.'?null:PITCH[k]);
+const CAROLS={
+  notes:bars('e.e.e...|e.e.e...|e.G.c..d|e.......|f.f.f..f|f.e.e.ee|e.d.d.e.|d...G...|e.e.e...|e.e.e...|e.G.c..d|e.......|f.f.f..f|f.e.e.ee|G.G.f.d.|c.......|'
+    +'G..fe.d.|c.d.e.c.|defde..d|c.b.c...|G..fe.d.|c.d.e.c.|defde..d|c.b.c...|d..ef.d.|e..fG.d.|eFG.ABC.|B.A.G...|G..fe.d.|c.d.e.c.|AAAAG..f|e.d.c...'),
+  chords:'CCCCFCDGCCCCFCGCCCGCCCGCGCCGCCFC',step:.21,rush:.15};
+function chime(n,when,vol){tone(hz(n),.7,'sine',vol,when);tone(hz(n+12),.45,'sine',vol*.45,when);tone(hz(n+12)*1.505,.16,'sine',vol*.3,when)}
+let bellNoise=null;
+function sleighBell(when,vol){
+  if(!bellNoise||bellNoise.sampleRate!==ac.sampleRate){bellNoise=ac.createBuffer(1,ac.sampleRate*.12|0,ac.sampleRate);const d=bellNoise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3)}
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),a=ac.createGain();s.buffer=bellNoise;f.type='bandpass';f.frequency.value=8200;f.Q.value=2.5;a.gain.value=vol;s.connect(f).connect(a).connect(bus);s.start(Math.max(ac.currentTime,when));
+}
+function carolStep(i,when){
+  const n=CAROLS.notes[i%CAROLS.notes.length],pos=i%8,ch=CAROLS.chords[Math.floor(i/8)%CAROLS.chords.length],root=ROOT[ch];
+  if(n!==null)chime(n,when,.036);
+  if(pos===0)tone(hz(root-12),.5,'sine',.05,when);
+  else if(pos===4)tone(hz(root-5),.45,'sine',.042,when);
+  if(pos===2||pos===6)for(const k of[0,ch==='D'?3:4,7])tone(hz(root+12+k),.22,'triangle',.012,when);
+  if(pos%2===0)sleighBell(when,pos%4?.04:.065);
+}
 function music(){
   const own=custom.music;
   if(song&&(!pref.music||!own||song.src!==own.url)){song.pause();song=null}
@@ -1649,6 +1675,7 @@ function music(){
   if(!ac)return;
   if(nextNote<ac.currentTime)nextNote=ac.currentTime+.05;
   while(nextNote<ac.currentTime+.25){
+    if(look.carols){carolStep(beat++,nextNote);nextNote+=battle?CAROLS.rush:CAROLS.step;continue}
     const n=TUNE[beat%32];if(n!==null)tone(hz(n),.32,'triangle',.035,nextNote);
     if(beat%4===0)tone(hz(BASS[Math.floor(beat/8)%4]+(beat%8?7:0)),.5,'sine',.07,nextNote);
     nextNote+=battle?.18:.27;beat++;
@@ -2375,7 +2402,7 @@ function ownFiles(card,btn){
       const row=document.createElement('div');row.className='row';
       if(!isSound(id))row.appendChild(thumb(id));
       const sp=document.createElement('span');sp.textContent=label+' ['+id+']'+(custom[id]?' ✓':'');row.appendChild(sp);
-      if(isSound(id))btn(row,'▶',()=>{if(!audio())return;if(id==='music'){const a=new Audio((custom.music||{}).url||'');if(custom.music){a.play();setTimeout(()=>a.pause(),4000)}else TUNE.slice(0,16).forEach((n,i)=>n!==null&&tone(hz(n),.32,'triangle',.05,ac.currentTime+i*.27));return}const on=pref.fx;pref.fx=true;delete played[id.slice(4)];effect(id.slice(4));pref.fx=on});
+      if(isSound(id))btn(row,'▶',()=>{if(!audio())return;if(id==='music'){const a=new Audio((custom.music||{}).url||'');if(custom.music){a.play();setTimeout(()=>a.pause(),4000)}else if(look.carols)for(let i=0;i<32;i++)carolStep(i,ac.currentTime+i*CAROLS.step);else TUNE.slice(0,16).forEach((n,i)=>n!==null&&tone(hz(n),.32,'triangle',.05,ac.currentTime+i*.27));return}const on=pref.fx;pref.fx=true;delete played[id.slice(4)];effect(id.slice(4));pref.fx=on});
       btn(row,'Load',()=>pick(false,isSound(id)?'audio/*':'image/*',async files=>{if(!files[0])return;const y=card.scrollTop;const r=await load1(id,files[0]);skins(report([r]));card.scrollTop=y}));
       if(custom[id])btn(row,'Reset',async()=>{const y=card.scrollTop;drop(id);await store(id);skins(label+' is back to default.');card.scrollTop=y});
       fold.appendChild(row);
