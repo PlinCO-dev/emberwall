@@ -13,6 +13,8 @@ body{background:#241a33;color:#f6ead2;font:15px/1.4 Georgia,serif;height:100vh;h
 #hud{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;gap:8px;font-weight:bold;font-size:34px;line-height:1.2}
 #hud span{white-space:nowrap;text-shadow:0 2px 0 #0008}
 #hearts{color:#ff6b5e}
+.plus{position:fixed;z-index:5;pointer-events:none;font:bold 34px/1 sans-serif;color:#7dff8a;text-shadow:0 2px 3px #000;opacity:0;animation:plus 1.4s ease-out forwards}
+@keyframes plus{0%{opacity:0;transform:translate(-50%,14px) scale(.4)}25%{opacity:1;transform:translate(-50%,-4px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-46px) scale(1)}}
 #hearts small{font-size:18px;color:#c9a5b5}
 canvas{width:100%;display:block;touch-action:none}
 #c{aspect-ratio:520/664}
@@ -41,6 +43,9 @@ button:disabled{opacity:.45;cursor:default}
 .maps{display:flex;gap:8px;margin:10px 0}
 #card .maps button{flex:1;width:0;margin:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px}
 .maps canvas{width:100%;border-radius:6px}
+#card .picks{display:flex;gap:10px;justify-content:center}
+#card .picks button{flex:1;max-width:130px;margin:0;padding:6px}
+#card .picks canvas{display:block;width:100%;height:auto}
 #card h1{font-size:28px;margin-bottom:6px}
 #card p,#card li{margin:6px 0}
 #card ul{padding-left:18px}
@@ -80,7 +85,9 @@ button:disabled{opacity:.45;cursor:default}
 const W=7,H=6,MAXHP=15,DAILY=8;
 const KINDS=['stone','wood','coal','ice','gold'],WEIGHT=[24,24,20,18,14];
 const NAMES={stone:['Stone','Watchtower'],wood:['Logs','Arrow Turret'],coal:['Gunpowder','Cannon'],ice:['Ice','Ice Wall'],gold:['Gold','Chest']};
-const TIER=['','Bronze','Silver','Gold'];
+const TIER=['','Bronze','Silver','Gold','Diamond'];
+/* weapons and ice walls go one level past the chests */
+const topTier=k=>k==='gold'?3:4;
 const CHEST={standard:[0,10,25,75],rich:[0,12,70,380]};
 const MAPS=[
  {name:'Green Hollow',level:0,gates:[3],turrets:[0,6],bergs:[]},
@@ -124,7 +131,7 @@ function findGroups(){
   const scan=cells=>{
     let run=[],key=null;
     for(const [r,c] of cells.concat([[99,0]])){
-      const x=r!==99&&valid(r,c)?at(r,c):null, k=x&&x.t<3?x.k+x.t:null;
+      const x=r!==99&&valid(r,c)?at(r,c):null, k=x&&x.t<topTier(x.k)?x.k+x.t:null;
       if(k&&k===key)run.push([r,c]);
       else{if(run.length>=3)lines.push({key,cells:run});run=k?[[r,c]]:[];key=k}
     }
@@ -185,7 +192,7 @@ function spend(){if(S.daily>0)S.daily--;else S.bank--}
 
 /* target: {cell:[r,c]} | {water:1} | {turret:col} | {wall:1} */
 /* target.floe is a column of the water row. An ice wall freezes into an iceberg there */
-const floeTier=t=>Math.max(2,t);
+const floeTier=t=>t;
 function act(from,target){
   if(swapsLeft()<1)return'No swaps left. The dragons are coming!';
   const [r,c]=from,x=at(r,c);
@@ -232,13 +239,15 @@ function covers(x,r,c,a,b){
   if(x.k==='stone')return Math.max(Math.abs(dr),Math.abs(dc))<=x.t+h;
   return false;
 }
-const GUN={stone:{dmg:[0,4,11,30],cd:[0,.9,.7,.5]},wood:{dmg:[0,3,8,22],cd:.55},coal:{dmg:[0,7,19,52],cd:1.4}};
+const GUN={stone:{dmg:[0,4,11,30,80],cd:[0,.9,.7,.5,.4]},wood:{dmg:[0,3,8,22,60],cd:.55},coal:{dmg:[0,7,19,52,140],cd:1.4}};
 /* point blank hits half again as hard; every square of distance takes a quarter off, down to 40% */
 const reach=dist=>Math.max(.4,Math.min(1.5,1.5-dist*.25));
 /* and crews reload faster the closer it is: 160% speed point blank down to 60% */
 const haste=dist=>Math.max(.6,Math.min(1.6,1.6-dist*.2));
-const SLOW=[1,.65,.5,.35];
-const MOTHER_HP=650,MOTHER_EVERY=7,motherDay=d=>d%MOTHER_EVERY===0;
+const SLOW=[1,.65,.5,.35,.25];
+const MOTHER_HP=1300,MOTHER_EVERY=7,motherDay=d=>d%MOTHER_EVERY===0;
+/* 12 hatchlings on her first visit, 6 more every visit after */
+const broodSize=d=>12+6*(Math.max(1,Math.round(d/MOTHER_EVERY))-1);
 
 function momColumn(){
   if(S.momDay!==S.day){S.momDay=S.day;S.momCol=1+Math.floor(Math.random()*(W-2))}
@@ -258,7 +267,7 @@ function makeWave(day){
   }
   const bigOnes=list.length;
   for(let i=0;i<3+Math.floor(day*.8)+L.extra;i++)list.push('swift');
-  if(motherDay(day)){const m=Math.round(MOTHER_HP*L.hp*Math.pow(day/MOTHER_EVERY,.75));return[{type:'mother',col:momColumn(),y:H+1.7,hp:m,max:m,speed:.3*L.speed,dmg:6,slow:1,slowT:0,dead:false}]}
+  if(motherDay(day)){const m=Math.round(MOTHER_HP*L.hp*Math.pow(day/MOTHER_EVERY,.75));return[{type:'mother',col:momColumn(),y:H+1.7,hp:m,max:m,speed:.3*L.speed,dmg:8,slow:1,slowT:0,dead:false}]}
   return list.map((type,i)=>{const[h,speed,dmg]=SPECIES[type].stat;const col=Math.floor(Math.random()*W);
     /* the little ones dart in anywhere along the column of bigger ones */
     return{type,col,y:H+1.3+(i<bigOnes?i*.75:Math.random()*bigOnes*.75),hp:hp*h,max:hp*h,speed:speed*L.speed,dmg,slow:1,slowT:0,dead:false}});
@@ -270,7 +279,7 @@ function startReward(){
   S.reward={stage:'slot',bonus:S.bag.shift()};
 }
 function addTower(c){
-  if(!freeColumns().includes(c))return false;(S.extra=S.extra||[]).push(c);S.turrets[c]=Math.max(1,S.turrets[c]||0);return true;
+  if(!freeColumns().includes(c))return false;(S.extra=S.extra||[]).push(c);return true;
 }
 function addWindow(c){
   if(!blindColumns().includes(c))return false;S.windows=S.windows||{};S.windows[c]=true;return true;
@@ -328,7 +337,8 @@ function tickBattle(B,dt){
   const mom=B.dragons.find(d=>d.type==='mother');
   if(mom&&mom.hp<=0&&!B.brood){
     B.brood=true;const hp=(7+S.day*2.8+S.day*S.day*.5)*.3*level().hp;
-    for(let i=0;i<8;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2,0,-1,1][i])),y:Math.min(H+.8,Math.max(mom.y,2.5)+.3+i*.25),hp,max:hp,speed:1.9*level().speed,dmg:1,slow:1,slowT:0,dead:false});
+    const n=broodSize(S.day),top=Math.min(H-.5,Math.max(mom.y,2.5)+.3);
+    for(let i=0;i<n;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2,0,-1,1][i%8])),y:top+(H+.8-top)*i/n,hp,max:hp,speed:1.9*level().speed,dmg:1,slow:1,slowT:0,dead:false});
   }
   if(S.hp<=0){S.over=true;B.done=true}
   else if(B.dragons.every(d=>d.dead))B.done=true;
@@ -349,7 +359,7 @@ function stretch(){
 addEventListener('resize',stretch);
 if(window.ResizeObserver)new ResizeObserver(stretch).observe(document.getElementById('app'));
 const INK='#2c2038';
-const METAL=[null,['#c97b45','#8f4f2a','#eeb07a'],['#c9d3dc','#7f8ea3','#f4f8fb'],['#f5c542','#b9861b','#ffeb9a']];
+const METAL=[null,['#c97b45','#8f4f2a','#eeb07a'],['#c9d3dc','#7f8ea3','#f4f8fb'],['#f5c542','#b9861b','#ffeb9a'],['#6ff0ff','#2aa7d6','#f0feff']];
 
 function P(pts,fill,stroke=INK){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.stroke()}}
 function E(x,y,rx,ry,fill,stroke=INK){g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.stroke()}}
@@ -611,10 +621,12 @@ function snap(w,h,ax,ay,build,floor=true,ss=SS){
 const cached=(k,f)=>cache[k]||(cache[k]=f());
 
 /* ---- pieces ---- */
-const TM=[null,['#cd7f4a','#8f4f2a'],['#d5dfe8','#7c8ca0'],['#ffc933','#b47f10']];
+const TM=[null,['#cd7f4a','#8f4f2a'],['#d5dfe8','#7c8ca0'],['#ffc933','#b47f10'],['#7df4ff','#2596c4']];
+/* cut stone for the fourth level: it glows a little on its own */
+const diamond=()=>mat('#8ff6ff',{shininess:140,specular:0xffffff,emissive:0x11708c});
 function model(p,kind,t,yaw=0,f=-1,wave=0){
   const kick=f<0?0:Math.max(0,1-f*2.2)*Math.min(1,f*14);
-  const wood=mat('#8d5a34'),dark=mat('#3a2c35'),m=t?shiny(TM[t][0]):null,md=t?mat(TM[t][1]):null;
+  const wood=mat('#8d5a34'),dark=mat('#3a2c35'),m=t?t>3?diamond():shiny(TM[t][0]):null,md=t?mat(TM[t][1]):null;
   if(kind==='stone'){
     if(!t){rock(p,13,mat('#a7a3b5'),-10,9,2).rotation.set(.4,.2,0);rock(p,11,mat('#8d889e'),11,8,6).rotation.set(1,.5,.3);rock(p,9,mat('#c3bfd0'),3,8,-10).rotation.y=.8}
     else{const h=20+t*5;cyl(p,13,17,h,mat('#c3bccd'),0,h/2,0,12);cyl(p,17,15,6,md,0,h+2,0,12);
@@ -626,7 +638,7 @@ function model(p,kind,t,yaw=0,f=-1,wave=0){
       const swing=f<0?0:f<.3?f/.3:1-(f-.3)/.7;arm.rotation.x=-.15+swing*2.1;rig.add(arm);
       box(arm,4,3.5,23+t*2,wood,0,0,-9);cyl(arm,6,4,4,md,0,2,-20-t,10);box(arm,8,7,6,md,0,0,5);
       if(f<0||f>.28)rock(arm,4.5,mat('#d9d3e2'),0,6,-20-t);box(p,7,11,3,dark,0,7,16);
-      if(t>1){const fx=-14,fz=-6;cyl(p,.9,.9,24,dark,fx,h+17,fz,6);const fl=mat(t>2?'#d8344a':'#3b7ddd');
+      if(t>1){const fx=-14,fz=-6;cyl(p,.9,.9,24,dark,fx,h+17,fz,6);const fl=mat(t>3?'#8a4dff':t>2?'#d8344a':'#3b7ddd');
         for(let i=0;i<3;i++)box(p,4,7-i,1,fl,fx-3-i*4,h+25,fz+Math.sin(wave*1.571+i*1.4)*i*1.6)}}
   }else if(kind==='wood'){
     if(!t){for(const[x,y]of[[-10,9],[10,9],[0,25]]){const l=new THREE.Group();l.position.set(x,y,0);l.rotation.x=Math.PI/2;p.add(l);
@@ -677,6 +689,8 @@ function model(p,kind,t,yaw=0,f=-1,wave=0){
       box(p,44,4,28,md,0,20,0);box(p,11,12,3,m,0,18,15);box(p,3,5,1,dark,0,17,17);
       for(let i=0;i<t*2;i++)cyl(p,5,5,2.5,shiny('#ffc933'),-20+(i%3)*4+(i>2?30:0),1.5+(i%2)*3,19,14)}
   }
+  /* a jewel set in the front of every Diamond defense */
+  if(t>3){const[y,z,r]={stone:[20,18,8],wood:[13,15,7],coal:[10,19,6.5],ice:[24,14,10]}[kind]||[0,0,0];if(r)gem(p,r,diamond(),0,y,z).scale.z=.6}
 }
 function pieceSprite(k,t,o){
   let yaw=0,f=-1,wave=0;
@@ -916,11 +930,16 @@ const dragonSprite=(type,f)=>cached('d'+type+f,()=>type==='mother'
 
 /* an iceberg floating in the water row, bigger and sharper for stronger walls */
 const floeSprite=t=>cached('floe'+t,()=>snap(88,110,44,74,p=>{
-  const ic=mat('#bdefff',{shininess:110,specular:0xffffff,emissive:0x1d4a63}),white=mat('#f4feff',{emissive:0x39525f}),deep=mat('#66c6ea',{emissive:0x0d3050});
-  cyl(p,31,35,6,white,0,1,0,7);
-  for(const[x,z,r,h,m]of[[0,-6,17,22+t*5,ic],[-17,8,11,12+t*3,white],[17,6,12,14+t*3,deep],[5,15,8,9+t,ic]]){const o=gem(p,1,m,x,h*.55,z);o.scale.set(r,h,r);o.rotation.y=x}
-},false));
-
+  /* each level has its own colour, and one more peak than the one before */
+  const[main,edge,dim,glow]=[['#e39a62','#a8612f','#f6cfae',0x3a1a08],['#e8eef6','#8f9fb6','#ffffff',0x303a48],['#ffd450','#c48f12','#fff0b0',0x4a3300],['#7df4ff','#7a5cff','#e6fdff',0x10647c]][t-1];
+  const skin=(c,e)=>mat(c,{shininess:120,specular:0xffffff,emissive:e});
+  const a=skin(main,glow),b=skin(dim,glow),d=skin(edge,0x0d1a30),water=mat('#f4feff',{emissive:0x39525f});
+  cyl(p,31,35,5,water,0,1,0,7);
+  cyl(p,28,30,4,d,0,5,0,7);
+  const peak=(x,z,r,h,m)=>{const o=gem(p,1,m,x,h*.55+3,z);o.scale.set(r,h,r);o.rotation.y=x};
+  peak(0,-5,t>3?15:14,19+t*5,a);
+  [[-17,7,10,17,b],[17,6,11,19,d],[5,15,8,13,a],[-12,-13,8,18,b],[14,-12,7,16,a]].slice(0,t+1).forEach(q=>peak(q[0],q[1],q[2],q[3]+(t-1)*1.5,q[4]));
+}));
 /* ---- terrain ---- */
 function tree(p,th,x,z,s){
   const g3=new THREE.Group();g3.position.set(x,0,z);g3.scale.setScalar(s);p.add(g3);
@@ -1381,7 +1400,7 @@ function banner(){
     :now?'🔥 MOTHER DRAGON TODAY 🔥<small>By day, the red arrow shows her lane. Her young burst out when she falls.</small>':'';
 }
 function warnMother(){
-  modal('<div class="big">⚠🐉⚠</div><h1>Mother Dragon<br>comes tomorrow</h1><p>You have today and tomorrow’s swaps to get ready. She flies alone, is three columns wide and hits for 6 hearts (12 through a gate).</p>',[['Prepare the defenses',null]]);
+  modal('<div class="big">⚠🐉⚠</div><h1>Mother Dragon<br>comes tomorrow</h1><p>You have today and tomorrow’s swaps to get ready. She flies alone, is three columns wide and hits for 8 hearts (16 through a gate). Each visit she grows stronger and spills a bigger brood.</p>',[['Prepare the defenses',null]]);
   $('card').className='danger';sfx.warn();
 }
 function hud(){
@@ -1437,7 +1456,7 @@ function describe(r,c){
     const extra=x.k==='stone'?' Or push one up into the castle from the top row to heal 1 heart.':'';
     return NAMES[x.k][0]+': line up 3 to build a Bronze '+NAMES[x.k][1]+'.'+extra;
   }
-  const name=TIER[x.t]+' '+NAMES[x.k][1],up=x.t<3?' Line up 3 to upgrade.':' Top tier.';
+  const name=TIER[x.t]+' '+NAMES[x.k][1],up=x.t<topTier(x.k)?' Line up 3 to upgrade.':' Top tier.';
   if(x.k==='gold')return name+': tap again to open for +'+CHEST[S.rich?'rich':'standard'][x.t]+' swaps.'+up;
   if(x.k==='ice')return name+': slows dragons flying over it'+(hill?', and longer thanks to the hill':'')+'. From the front row, push it down into the water to make an iceberg.'+up;
   const what={stone:'shoots everything within '+(x.t+(hill?1:0))+' square'+(x.t+(hill?1:0)>1?'s':'')+'. Upgrades make it faster and longer-ranged',wood:'shoots up and down its column. Push it up into a castle turret to arm it',coal:'fires along its whole row'}[x.k];
@@ -1493,7 +1512,6 @@ function drawGhost(){
   g.save();g.globalAlpha=.55+.1*Math.sin(time*5);
   if(G.tower){
     if(R3)g.drawImage(turretSprite(),x-48,OY-4-96,96,128);else R(x-27,OY-T-4,54,T+2,4,THEMES[S.map].trim);
-    piece({k:'wood',t:1},x,OY-T+12,.72*WEAPON);
   }else if(G.window){
     R(x-21,6,42,50,18,THEMES[S.map].glow,'#ffc933');if(S.next[c])piece(S.next[c],x,35,.6);
   }else if(G.hill){
@@ -1503,7 +1521,7 @@ function drawGhost(){
 }
 function placeGift(p){
   const G=S.gift,c=p.c;
-  if(G.tower){addTower(c);say('A new castle tower stands over column '+(c+1)+'.')}
+  if(G.tower){addTower(c);say('Tower built. Push an arrow turret up into it to arm it; a stronger one upgrades it.')}
   else if(G.window){addWindow(c);say('The window over column '+(c+1)+' is open.')}
   else if(G.hill){addHill(p.r,c);say('The ground rises. A weapon here reaches one square farther.');shake=6;sfx.crunch()}
   else{put(p.r,c,{k:G.k,t:G.t});say('Your Gold weapon is in place.')}
@@ -1596,7 +1614,7 @@ function mapMenu(){
 function help(){
   modal(`<h1>Emberwall</h1><p>Build defenses and hold off the dragons for as many days as you can.</p><ul>
   <li>Flick a tile up, down, left or right to swap it one space. 8 swaps a day. When they run out, a horn sounds and the dragons attack.</li>
-  <li>3 in a line build or upgrade: Bronze → Silver → Gold.</li>
+  <li>3 in a line build or upgrade: Bronze → Silver → Gold → Diamond. Chests stop at Gold.</li>
   <li>Bonus swaps: matching 4, 5 or 6+ gives 2, 4 or 8. A 2nd, 3rd or 4th+ chain also gives 2, 4 or 8.</li>
   <li>Stone → watchtower, logs → arrow turret, gunpowder → cannon, ice → slowing wall, gold → swap chest.</li>
   <li>The closer a dragon is, the harder a weapon hits it: 150% point blank, 25% less for each square away, never under 40%. Weapons also reload faster the closer it is.</li>
@@ -1604,7 +1622,7 @@ function help(){
   <li>Undo takes back today’s moves one at a time. The swap that uses up your last one can’t be undone.</li>
   <li>Arrow turrets shoot up and down their column. Cannons shoot along their whole row. Watchtowers shoot all around, and each upgrade adds range and speed.</li>
   <li>Only tiles at the left, right or front edge can be pushed into the water.</li>
-  <li>Push an ice wall down from the front row into the water to make a permanent iceberg.</li>
+  <li>Push an ice wall down from the front row into the water to make a permanent iceberg. It keeps the wall’s level and colour.</li>
   <li>Push plain stone up from the top row into the castle to heal. Push an arrow turret up into the castle turret above it to arm it.</li>
   <li>Gates (×2) hold an extra tile but take double damage.</li>
   <li>Hills are a Mother Dragon reward. A weapon on a hill stands higher and reaches farther.</li>
@@ -1615,7 +1633,7 @@ function help(){
 }
 /* ---------- custom art and sounds, kept in this browser ---------- */
 const ART=[];
-for(const k of KINDS)for(let t=0;t<4;t++)ART.push([k+'-'+t,t?TIER[t]+' '+NAMES[k][1]:NAMES[k][0]]);
+for(const k of KINDS)for(let t=0;t<=topTier(k);t++)ART.push([k+'-'+t,t?TIER[t]+' '+NAMES[k][1]:NAMES[k][0]]);
 for(const d in SPECIES)ART.push(['dragon-'+d,SPECIES[d].name]);
 ART.push(['ground','Ground tile'],['hill','Hill tile'],['iceberg','Iceberg tile'],['wall','Castle wall'],['moat','Moat background']);
 const SOUNDS=[['music','Song (loops)']].concat([['swap','Swap'],['merge','Merge'],['chest','Chest opening'],['splash','Discard splash'],['cannon','Cannon fire'],['impact','Cannonball blast'],['bow','Bow shot'],['thud','Arrow hit'],['catapult','Catapult throw'],['crunch','Rock hit'],['roar','Dragon roar'],['motherRoar','Mother dragon roar'],['fire','Fire breath'],['warning','Mother warning'],['alarm','Out of swaps horn'],['die','Dragon falls'],['flap','Wing beat'],['freeze','Frost slow'],['hurt','Castle hit'],['error','Not allowed']].map(a=>['sfx-'+a[0],a[1]]));
@@ -1714,22 +1732,54 @@ function skins(note){
 $('skin').onclick=()=>skins();
 $('undo').onclick=undo;$('help').onclick=help;$('top').onclick=()=>leaders();$('menu').onclick=mapMenu;
 
+/* one thumbnail per reward, drawn with the game's own art */
+function rewardArt(id){
+  const out=document.createElement('canvas');out.width=out.height=192;
+  const keep=g;g=out.getContext('2d');
+  try{
+    g.scale(2,2);
+    if(id==='tower'){if(R3)g.drawImage(turretSprite(),0,-14,96,128);else R(26,14,44,70,4,THEMES[S.map].trim)}
+    else if(id==='hill'){if(R3)g.drawImage(hillSprite(),0,-8,96,120);else E(48,60,38,22,THEMES[S.map].hill,null)}
+    else if(id==='window'){
+      R(24,10,48,76,24,'#3a2316');R(29,15,38,66,19,THEMES[S.map].glow,'#ffc933');
+      for(const x of[6,74]){R(x,22,16,62,4,'#7a4a2c');R(x+2,34,12,5,2,'#48445a');R(x+2,64,12,5,2,'#48445a')}
+      R(20,82,56,8,3,'#c9b98a');
+    }else piece({k:id,t:3},48,48,1.35);
+  }finally{g=keep}
+  return out;
+}
+/* bonus hearts need no card: plus signs rise off the heart counter while it beats */
+function heartPop(n){
+  const h=$('hearts'),r=h.getBoundingClientRect();
+  h.animate([{transform:'scale(1)'},{transform:'scale(1.35)'},{transform:'scale(1)'}],{duration:450,iterations:3});
+  for(let i=0;i<n;i++){
+    const e=document.createElement('span');e.className='plus';e.textContent='+';
+    e.style.left=r.left+r.width*(.2+.6*i/Math.max(1,n-1))+'px';e.style.top=r.top+'px';e.style.animationDelay=i*.22+'s';
+    document.body.appendChild(e);e.addEventListener('animationend',()=>e.remove());
+  }
+}
+function pictures(choices){
+  modal('<div class="picks"></div>',[]);
+  for(const[id,name,fn]of choices){
+    const b=document.createElement('button');b.setAttribute('aria-label',name);b.dataset.pick=id;b.appendChild(rewardArt(id));
+    b.onclick=()=>{$('veil').style.display='none';fn()};$('card').firstChild.appendChild(b);
+  }
+}
 function showReward(){
   const R_=S.reward;if(!R_||S.gift&&!S.gift.k)return;
   const done=()=>{S.reward=null;save();hud()};
   if(R_.stage==='slot'){
     const choices=[];
     const next=()=>{R_.stage='bonus';save();hud();showReward()};
-    if(freeColumns().length)choices.push(['Castle tower (comes with Bronze bows)',()=>{S.gift={tower:true};save();hud();say(giftHint())}]);
-    if(blindColumns().length)choices.push(['Open a window (see one column’s next drop)',()=>{S.gift={window:true};save();hud();say(giftHint())}]);
-    if(hillRoom())choices.push(['Hill (raises a weapon and adds 1 range)',()=>{S.gift={hill:true};save();hud();say(giftHint())}]);
+    if(freeColumns().length)choices.push(['tower','Castle tower',()=>{S.gift={tower:true};save();hud();say(giftHint())}]);
+    if(blindColumns().length)choices.push(['window','Window',()=>{S.gift={window:true};save();hud();say(giftHint())}]);
+    if(hillRoom())choices.push(['hill','Hill',()=>{S.gift={hill:true};save();hud();say(giftHint())}]);
     if(!choices.length){next();return}
-    modal('<h1>Mother Dragon defeated!</h1><p>Choose your castle reward.</p>',choices);
+    pictures(choices);
   }else if(R_.bonus==='hearts'){
-    modal('<h1>Bonus: more hearts</h1><p>Your castle gains 3 maximum hearts, and 3 hearts are restored.</p>',[['Take the hearts',()=>{addHearts();done()}]]);
+    addHearts();done();heartPop(3);
   }else{
-    modal('<h1>Bonus: a Gold weapon</h1><p>Choose one, then tap a basic tile to place it.</p>',
-      ['stone','wood','coal'].map(k=>['Gold '+NAMES[k][1],()=>{S.gift={k,t:3};done();say(giftHint())}]));
+    pictures(['stone','wood','coal'].map(k=>[k,'Gold '+NAMES[k][1],()=>{S.gift={k,t:3};done();say(giftHint())}]));
   }
   sfx.merge(3);
 }
