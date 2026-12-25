@@ -79,9 +79,9 @@ const NAMES={stone:['Stone','Watchtower'],wood:['Logs','Arrow Turret'],coal:['Gu
 const TIER=['','Bronze','Silver','Gold'];
 const CHEST={standard:[0,10,50,250],rich:[0,12,70,380]};
 const MAPS=[
- {name:'Green Hollow',gates:[3],turrets:[0,6],hills:[[2,1],[2,5]],bergs:[[5,3]]},
- {name:'Twin Gates',gates:[1,5],turrets:[0,3,6],hills:[[1,3],[3,0],[3,6]],bergs:[[5,1],[5,5]]},
- {name:'Frostfen',gates:[2,4],turrets:[0,6],hills:[[2,3]],bergs:[[3,1],[3,5],[5,2],[5,4]]}
+ {name:'Green Hollow',gates:[3],turrets:[0,6],bergs:[[5,3]]},
+ {name:'Twin Gates',gates:[1,5],turrets:[0,3,6],bergs:[[5,1],[5,5]]},
+ {name:'Frostfen',gates:[2,4],turrets:[0,6],bergs:[[3,1],[3,5],[5,2],[5,4]]}
 ];
 let S;
 const map=()=>MAPS[S.map];
@@ -93,12 +93,14 @@ const pickOne=a=>a[Math.random()*a.length|0];
 const valid=(r,c)=>c>=0&&c<W&&r<H&&(r>=0||(r===-1&&map().gates.includes(c)));
 const at=(r,c)=>S.grid[r+1][c];
 const put=(r,c,v)=>{S.grid[r+1][c]=v};
-const isHill=(r,c)=>map().hills.some(p=>p[0]===r&&p[1]===c);
+/* hills are not part of a map: they are won from the Mother Dragon and placed by the player */
+const isHill=(r,c)=>!!S.hills&&S.hills.some(p=>p[0]===r&&p[1]===c);
+const LIFT=18,lift=(r,c)=>isHill(r,c)?LIFT:0;
 const isBerg=(r,c)=>map().bergs.some(p=>p[0]===r&&p[1]===c);
 const roll=()=>{let n=Math.random()*100;for(let i=0;i<5;i++){n-=WEIGHT[i];if(n<0)return{k:KINDS[i],t:0}}return{k:'stone',t:0}};
 
 function newRun(m){
-  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],slain:0,turrets:{},floes:{},extra:[],windows:{},after:[],bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
+  S={map:m,day:1,hp:MAXHP,daily:DAILY,bank:0,grid:[],next:[],slain:0,turrets:{},floes:{},hills:[],extra:[],windows:{},after:[],bonusHp:0,gift:null,reward:null,bag:[],rich:S?S.rich:false,over:false,won:false};
   for(let i=0;i<=H;i++)S.grid.push(Array(W).fill(null));
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c))continue;
@@ -252,6 +254,9 @@ function addTower(){
 function addWindow(){
   const c=pickOne(blindColumns());S.windows=S.windows||{};S.after=S.after||[];S.windows[c]=true;S.after[c]=roll();return c;
 }
+const canHill=(r,c)=>r>=0&&valid(r,c)&&!isHill(r,c)&&!isBerg(r,c);
+const hillRoom=()=>[...Array(H).keys()].some(r=>[...Array(W).keys()].some(c=>canHill(r,c)));
+function addHill(r,c){if(!canHill(r,c))return false;(S.hills=S.hills||[]).push([r,c]);return true}
 function addHearts(){S.bonusHp=(S.bonusHp||0)+3;S.hp=Math.min(maxHp(),S.hp+3)}
 function newBattle(){return{dragons:makeWave(S.day),cool:{},shots:[],hits:[],done:false}}
 
@@ -448,13 +453,14 @@ function draw(){
   if(s)R(OX+s[1]*T+2,OY+s[0]*T+2,T-4,T-4,9,'#0000','#fff');
   const aim=drag&&drag.dir?[drag.r+drag.dir[0],drag.c+drag.dir[1]]:null,swapping=aim&&valid(...aim);
   if(swapping)R(OX+aim[1]*T+3,OY+aim[0]*T+3,T-6,T-6,9,'#ffffff55','#fff');
+  if(S.gift&&S.gift.hill)for(let a=0;a<H;a++)for(let b=0;b<W;b++)if(canHill(a,b))R(OX+b*T+4,OY+a*T+4,T-8,T-8,8,'#fff2','#ffe27a');
   /* pieces */
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c)||!at(r,c)||crash&&r<0)continue;
     if(drag&&drag.dir&&drag.r===r&&drag.c===c)continue;
-    if(swapping&&aim[0]===r&&aim[1]===c){const[ox,oy]=cellXY(drag.r,drag.c);g.globalAlpha=.75;piece(at(r,c),ox,oy-3,.92*size(at(r,c)));g.globalAlpha=1;continue}
+    if(swapping&&aim[0]===r&&aim[1]===c){const[ox,oy]=cellXY(drag.r,drag.c);g.globalAlpha=.75;piece(at(r,c),ox,oy-3-lift(drag.r,drag.c),.92*size(at(r,c)));g.globalAlpha=1;continue}
     const x=at(r,c),[px,py]=cellXY(r,c),a=anim.get(x)||0;
-    {const yy=py-a*T-3-(isHill(r,c)?10:0),pop=pops.find(p=>p.r===r&&p.c===c),grow=pop?1+Math.sin(Math.min(1,pop.age*3.5)*3.14)*.3:1;
+    {const yy=py-a*T-3-lift(r,c),pop=pops.find(p=>p.r===r&&p.c===c),grow=pop?1+Math.sin(Math.min(1,pop.age*3.5)*3.14)*.3:1;
       piece(x,px,yy-(size(x)-1)*12,.92*size(x)*grow,pose(r+','+c));
       /* idle life: fuse sparks, frost twinkle, coin glint */
       const ph=(time*.9+r*.37+c*.61)%1;
@@ -787,7 +793,7 @@ const tileSprite=shade=>cached('t'+shade,()=>snap(64,72,32,32,(p,th)=>{
 },false));
 const hillSprite=()=>cached('hill',()=>snap(80,100,40,54,(p,th)=>{
   const top=mat(th.name==='meadow'?'#b9d65a':th.name==='desert'?'#f0cd85':'#ffffff'),side=mat(th.name==='meadow'?'#8a6238':th.name==='desert'?'#a9502f':'#7f9cc4');
-  for(const[r,y]of[[31,0],[25,8]]){cyl(p,r-2,r+1,8,side,0,y+4,0,10);cyl(p,r-1,r-1,2.5,top,0,y+9,0,10)}
+  for(const[r,y]of[[31,0],[28,10],[25,20]]){cyl(p,r-2,r+1,9,side,0,y+4.5,0,12);cyl(p,r-1,r-1,2.5,top,0,y+10,0,12)}
   for(const[x,z]of[[-27,18],[27,14]])rock(p,5,mat(th.trim),x,3,z)},false));
 const bergSprite=()=>cached('berg',()=>snap(80,100,40,54,p=>{
   const ic=mat('#b9f1ff',{shininess:110,specular:0xffffff,emissive:0x1d4a63});
@@ -1039,13 +1045,14 @@ function launch(s){
   const[fr,fc]=s.from,r=Math.floor(fr),c=fc,x0=OX+(c+.5)*T,y0=OY+fr*T,x1=OX+(s.to[1]+.5)*T,y1=OY+s.to[0]*T;
   const yaw=Math.atan2(x1-x0,(y1-y0)/SE),id=r+','+c,a=Math.atan2(y1-y0,x1-x0),turret=fr<0&&r===-1&&!!S.turrets[c]&&!(valid(r,c)&&at(r,c));
   guns[turret?'T'+c:id]={start:clock,yaw};
-  const mx=x0+Math.cos(a)*32,my=y0-26+Math.sin(a)*24;
+  const up=fr>0?lift(r,c):0;
+  const mx=x0+Math.cos(a)*32,my=y0-26-up+Math.sin(a)*24;
   if(s.kind==='coal'){
     shells.push({kind:'coal',x0:mx,y0:my,x1,y1:y1-20,age:0,dur:.24,arc:10});
     emit(14,'flame',mx,my,{dir:a,spread:.5,speed:130,life:.22,size:7});emit(12,'smoke',mx,my,{dir:a,spread:.8,speed:55,life:1.1,size:6,color:'#d8d2dc'});
     shake=Math.min(6,shake+2.5);sfx.cannon();
   }else if(s.kind==='wood'){shells.push({kind:'wood',x0:mx,y0:my,x1,y1:y1-20,age:0,dur:.2,arc:6});sfx.bow()}
-  else{shells.push({kind:'stone',x0,y0:y0-58,x1,y1:y1-18,age:-.16,dur:.36,arc:46});sfx.catapult()}
+  else{shells.push({kind:'stone',x0,y0:y0-58-up,x1,y1:y1-18,age:-.16,dur:.36,arc:46});sfx.catapult()}
 }
 function tickShells(dt){
   for(const s of shells){
@@ -1282,6 +1289,12 @@ cv.addEventListener('pointerup',async e=>{
   const d=drag;drag=null;
   if(!d.moved){
     const x=at(d.r,d.c);
+    if(S.gift&&S.gift.hill){
+      if(!addHill(d.r,d.c)){say('A hill needs an open board square: not a gate, ice patch or another hill.');return}
+      S.gift=null;const[px,py]=cellXY(d.r,d.c);emit(26,'shard',px,py+8,{dir:-1.57,spread:1.4,speed:140,grav:380,life:.7,size:7,color:[THEMES[S.map].hill,THEMES[S.map].trim]});emit(10,'smoke',px,py+14,{speed:50,life:1,size:9,color:'#b9ab98'});shake=6;sfx.crunch();say('The ground rises. A weapon here reaches one square farther.');
+      if(S.reward){S.reward.stage='bonus';save();hud();showReward()}else{save();hud()}
+      return;
+    }
     if(S.gift){
       if(x.t){say('Tap a basic tile for your Gold '+NAMES[S.gift.k][1]+'.');return}
       put(d.r,d.c,S.gift);S.gift=null;const[px,py]=cellXY(d.r,d.c);emit(24,'spark',px,py-12,{speed:150,life:.7,color:'#ffd34d'});sfx.merge(3);say('Your Gold weapon is in place.');save();return;
@@ -1295,7 +1308,7 @@ cv.addEventListener('pointerup',async e=>{
   if(!d.dir)return;
   const[x,y]=snapXY(d),target=neighbour(d.r,d.c,...d.dir);
   const wasWall=at(d.r,d.c).k==='ice'&&at(d.r,d.c).t>0;
-  if(S.gift){say('First tap a basic tile to place your Gold weapon.');return}
+  if(S.gift){say(giftHint());return}
   const res=act([d.r,d.c],target);
   if(res!==true){if(res){say(res);sfx.no()}return}
   if(target.floe!==undefined&&wasWall){sfx.splash();sfx.freeze();const fx=OX+target.floe*T+T/2,fy=OY+H*T+40;say('Your wall froze into an iceberg.');emit(26,'spark',fx,fy,{dir:-1.57,spread:1.3,speed:160,grav:360,life:.7,color:'#dffaff'});emit(10,'shard',fx,fy,{speed:80,grav:200,life:.6,size:7,color:'#bfefff'})}
@@ -1340,7 +1353,7 @@ function help(){
   <li>Push an ice wall down from the front row into the water to make a permanent iceberg.</li>
   <li>Push plain stone up from the top row into the castle to heal. Push an arrow turret up into the castle turret above it to arm it.</li>
   <li>Gates (×2) hold an extra tile but take double damage.</li>
-  <li>Raised mounds are hills and add range. Ice patches are icebergs and slow like a Silver wall.</li>
+  <li>Hills are a Mother Dragon reward. A weapon on a hill stands higher and reaches farther. Ice patches are icebergs and slow like a Silver wall.</li>
   <li>The lit windows show what drops into each column next.</li>
   <li>Tap a tile to see its range. Tap a chest twice to open it.</li>
   <li>Every 7th day the Mother Dragon attacks alone. You are warned the day before.</li>
@@ -1448,13 +1461,14 @@ $('skin').onclick=()=>skins();
 $('help').onclick=help;$('top').onclick=()=>leaders();$('menu').onclick=mapMenu;
 
 function showReward(){
-  const R_=S.reward;if(!R_)return;
+  const R_=S.reward;if(!R_||S.gift&&S.gift.hill)return;
   const done=()=>{S.reward=null;save();hud()};
   if(R_.stage==='slot'){
     const choices=[];
     const next=()=>{R_.stage='bonus';save();hud();showReward()};
     if(freeColumns().length)choices.push(['Castle tower (comes with Bronze bows)',()=>{const c=addTower();say('A new castle tower stands over column '+(c+1)+'.');next()}]);
     if(blindColumns().length)choices.push(['Extra window (see one more drop)',()=>{const c=addWindow();say('Column '+(c+1)+' now shows its next two tiles.');next()}]);
+    if(hillRoom())choices.push(['Hill (raises a weapon and adds 1 range)',()=>{S.gift={hill:true};save();hud();say(giftHint())}]);
     if(!choices.length){next();return}
     modal('<h1>Mother Dragon defeated!</h1><p>Choose your castle reward.</p>',choices);
   }else if(R_.bonus==='hearts'){
@@ -1465,6 +1479,7 @@ function showReward(){
   }
   sfx.merge(3);
 }
+const giftHint=()=>S.gift.hill?'Tap any board square to raise your hill there.':'Tap a basic tile to place your Gold '+NAMES[S.gift.k][1]+'.';
 const SCORES='emberwall-scores',WHO='emberwall-name';
 let memory=[];
 function scores(){try{const l=JSON.parse(localStorage.getItem(SCORES));if(Array.isArray(l))return l}catch(e){}return memory}
@@ -1551,7 +1566,7 @@ if(had)retheme();
 if(!had||S.over)start(had?S.map:0);else{hud();say('Welcome back. Day '+S.day+' on '+map().name+'.')}
 soundButtons();restore();stretch();requestAnimationFrame(frame);
 if(!had)help();else if(S.reward)showReward();else if(!S.over&&motherDay(S.day+1))warnMother();
-if(had&&S.gift)say('Tap a basic tile to place your Gold '+NAMES[S.gift.k][1]+'.');
+if(had&&S.gift)say(giftHint());
 </script>
 </body>
 </html>
