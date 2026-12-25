@@ -16,6 +16,11 @@ body{background:#241a33;color:#f6ead2;font:15px/1.4 Georgia,serif;height:100vh;h
 #hud{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;gap:8px;font-weight:bold;font-size:34px;line-height:1.2}
 #hud span{white-space:nowrap;text-shadow:0 2px 0 #0008}
 #hearts{color:#ff6b5e}
+.dawn{position:fixed;z-index:4;pointer-events:none;text-align:center;white-space:nowrap;font:bold calc(110px*var(--s,1))/1 Georgia,serif;color:#fff6dc;text-shadow:0 4px 0 #2c2038,0 0 26px #000c,0 0 60px #000a;opacity:0;transform:translate(-50%,-50%);animation:dawn 2.2s ease-out forwards}
+.dawn span,.dawn small{display:block}
+.dawn small{font-size:.28em;margin-top:.5em;color:#ffcf5a;text-shadow:0 2px 0 #2c2038,0 0 8px #2c2038,0 0 14px #2c2038}
+@keyframes dawn{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}18%,50%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.12)}}
+@media(prefers-reduced-motion:reduce){@keyframes dawn{0%,100%{opacity:0}18%,50%{opacity:1}}}
 .plus{position:fixed;z-index:5;pointer-events:none;font:bold 34px/1 sans-serif;color:#7dff8a;text-shadow:0 2px 3px #000;opacity:0;animation:plus 1.4s ease-out forwards}
 @keyframes plus{0%{opacity:0;transform:translate(-50%,14px) scale(.4)}25%{opacity:1;transform:translate(-50%,-4px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-46px) scale(1)}}
 #hearts small{font-size:18px;color:#c9a5b5}
@@ -1594,7 +1599,11 @@ function chooseLook(id){
   try{if(holiday())localStorage.setItem(FESTIVE,id===HOLIDAY.id?'on':'off');if(id!==HOLIDAY.id)localStorage.setItem(LOOK,id)}catch(e){}
 }
 /* a page left open past the last day changes back at the next new run or visit to the menu */
-function endHoliday(){if(lookId===HOLIDAY.id&&!holiday()){dress();retheme()}}
+function endHoliday(){
+  if(holiday())return;
+  if(winterSound){loadPref();soundButtons()}
+  if(lookId===HOLIDAY.id){dress();retheme()}
+}
 /* put a skin on; the caller redraws */
 function wear(id){
   if(!R3||!lookOpen(id))id='classic';
@@ -1624,8 +1633,11 @@ function retheme(){cache={};document.body.style.background=theme().page}
 
 /* ---------- sound: every effect is synthesised from noise and resonances, or your own files ---------- */
 const PREF='emberwall-sound';
-let pref={music:false,fx:false};
-try{Object.assign(pref,JSON.parse(localStorage.getItem(PREF)))}catch(e){}
+/* during the holiday everything starts on, and choices are kept apart so the usual ones return afterwards */
+const PREF_WINTER='emberwall-sound-winter';
+let pref={},winterSound=false;
+function loadPref(){winterSound=holiday();pref={music:winterSound,fx:winterSound};try{Object.assign(pref,JSON.parse(localStorage.getItem(winterSound?PREF_WINTER:PREF)))}catch(e){}}
+loadPref();
 let ac=null,beat=0,nextNote=0,song=null,bus=null,wet=null;
 const bufs={},played={};
 function audio(){
@@ -1782,7 +1794,7 @@ function buffer(name){
   for(let i=0;i<n;i++)d[i]*=.92/peak;
   return takes[pickN]=b;
 }
-const VOL={alarm:.8,cannon:.85,impact:.6,bow:.55,thud:.4,catapult:.55,crunch:.5,roar:.65,motherRoar:1,die:.45,flap:.14,fire:.75,hurt:.85,splash:.6,swap:.35,merge:.45,chest:.55,freeze:.35,warning:.8,error:.4};
+const VOL={alarm:.35,cannon:.85,impact:.6,bow:.55,thud:.4,catapult:.55,crunch:.5,roar:.65,motherRoar:1,die:.45,flap:.14,fire:.75,hurt:.85,splash:.6,swap:.35,merge:.45,chest:.55,freeze:.35,warning:.35,error:.4};
 /* CC0 1.0 public-domain audio. fire, hit, miss, place, rotate, lose: recordings credited in
    github.com/PSGames2188/Battleship-local-server (public/sounds/CREDITS.md). money-*: synthesised, from
    github.com/mascari4615/cc0-game-sfx */
@@ -1832,9 +1844,10 @@ const sfx={
   cannon:()=>effect('cannon',1,.11),impact:()=>effect('impact',1,.11),bow:()=>effect('bow'),thud:()=>effect('thud'),catapult:()=>effect('catapult',1,.11),crunch:()=>effect('crunch',1,.1),
   roar:r=>effect('roar',r||1,.6),die:()=>effect('die',1,.14),mother:()=>effect('motherRoar',1,1),alarm:()=>effect('alarm',1,1),fire:()=>effect('fire',1,.5),warn:()=>effect('warning',1,1),flap:()=>effect('flap',1,.2),freeze:()=>effect('freeze',1,.35),no:()=>effect('error')};
 function soundButtons(){$('mus').textContent='♪ Music '+(pref.music?'on':'off');$('fxb').textContent='FX '+(pref.fx?'on':'off')}
-function toggle(key){pref[key]=!pref[key];if(pref[key])audio();try{localStorage.setItem(PREF,JSON.stringify(pref))}catch(e){}soundButtons()}
+function toggle(key){pref[key]=!pref[key];if(pref[key])audio();try{localStorage.setItem(winterSound?PREF_WINTER:PREF,JSON.stringify(pref))}catch(e){}soundButtons()}
 /* browsers only start audio after a touch */
-addEventListener('pointerdown',()=>{if(pref.music||pref.fx)audio()});
+/* browsers allow sound only after a tap, click or key; on touch screens that is the release, not the press */
+for(const type of['pointerdown','pointerup','keydown'])addEventListener(type,()=>{if((pref.music||pref.fx)&&!(ac&&ac.state==='running'))audio()});
 
 /* ---------- animation: weapons aim and recoil, projectiles fly, hits burst ---------- */
 let guns={},shells=[],parts=[],dying=[],opening=[],shake=0,clock=0,flapT=0;
@@ -2250,7 +2263,16 @@ function modal(html,buttons){
   for(const[label,fn]of buttons){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('veil').style.display='none';fn&&fn()};$('card').appendChild(b)}
   $('veil').style.display='flex';
 }
-function start(m){if(lookId===HOLIDAY.id&&!holiday())dress();past=[];newRun(m);retheme();battle=null;sel=null;anim.clear();resetFx();save();hud();say('Swap neighboring tiles. Line up 3 to build.')}
+function start(m){past=[];newRun(m);endHoliday();retheme();battle=null;sel=null;anim.clear();resetFx();save();hud();say('Swap neighboring tiles. Line up 3 to build.');newDay()}
+/* the day's number, large in the middle of the board, fading by itself */
+function newDay(){
+  for(const old of document.querySelectorAll('.dawn'))old.remove();
+  const b=cv.getBoundingClientRect(),e=el('div',undefined,document.body);e.className='dawn';e.setAttribute('role','status');
+  e.style.left=b.left+b.width/2+'px';e.style.top=b.top+b.height/2+'px';
+  el('span','Day '+S.day,e);if(motherDay(S.day))el('small','Mother Dragon today',e);
+  e.addEventListener('animationend',()=>e.remove());
+  return wait(2000);
+}
 /* a picture of each map's opening board, drawn by the game itself and then thrown away */
 function thumbnail(i,extra){
   const keep={S,cache,night,crash,sel,shake,parts,floats,pops,opening,dying,shells};
@@ -2515,8 +2537,10 @@ async function endBattle(){
   if(slain)S.slain=(S.slain||0)+1;
   if(S.over){const last=hitX;busy=true;save();hud();say('The walls are falling!');startCrash(record(),last);sfx.mother();return}
   S.day++;S.daily=DAILY;past=[];if(slain)startReward();hud();save();
-  if(slain){showReward();return}
-  say('Dawn of day '+S.day+'. '+DAILY+' fresh swaps.');if(motherDay(S.day+1))warnMother();
+  say('Dawn of day '+S.day+'. '+DAILY+' fresh swaps.');
+  /* a card waits until the day's number has faded */
+  if(slain||motherDay(S.day+1)){busy=true;hud();await newDay();busy=false;hud();if(slain)showReward();else warnMother()}
+  else newDay();
 }
 
 let last=performance.now();
