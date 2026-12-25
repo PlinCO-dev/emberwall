@@ -380,6 +380,28 @@ const WEAPON=1.35,size=x=>x.t&&GUN[x.k]?WEAPON:x.t&&x.k==='ice'?1.14*.9:1;
 const cellXY=(r,c)=>[OX+c*T+T/2,OY+r*T+T/2];
 let drag=null,sel=null,anim=new Map(),pops=[],floats=[],battle=null,busy=false,speed=1,time=0;
 
+function drawCastle(){
+  const th=THEMES[S.map];
+  /* castle */
+  if(R3)g.drawImage(layer('castle',castleLayer,false),0,0,CW,CH);
+  else{R(0,0,CW,OY-T,0,'#3a2a4e',null);R(8,OY-T,CW-16,T,6,th.stone);for(let c=0;c<W;c++)R(OX+c*T+10,4,44,54,20,th.glow)}
+  image('wall',8,OY-T,CW-16,T);
+  for(let c=0;c<W;c++){
+    const x=OX+c*T+T/2;
+    if(S.windows&&S.windows[c]&&S.after[c]){
+      R(x-23,3,46,57,14,'#0000','#ffc933');
+      piece(S.after[c],x,17,.36);piece(S.next[c],x,43,.5);
+    }else if(S.next[c])piece(S.next[c],x,35,.6);
+  }
+}
+function drawTurrets(){
+  const th=THEMES[S.map];
+  for(const c of turretSpots()){
+    const X=OX+c*T+T/2,t=S.turrets[c];
+    if(R3)g.drawImage(turretSprite(),X-48,OY-4-96,96,128);else R(X-27,OY-T-4,54,T+2,4,th.trim);
+    if(t)piece({k:'wood',t},X,OY-T+12,.72*WEAPON,pose('T'+c));
+  }
+}
 function draw(){
   g.clearRect(0,0,CW,CH);g.lineWidth=2.5;
   g.save();if(shake>0)g.translate(rnd(-shake,shake)*.6,rnd(-shake,shake)*.6);
@@ -393,24 +415,14 @@ function draw(){
   g.globalAlpha=1;
   }
   g.lineWidth=2.5;
-  /* castle */
-  if(R3)g.drawImage(layer('castle',castleLayer,false),0,0,CW,CH);
-  else{R(0,0,CW,OY-T,0,'#3a2a4e',null);R(8,OY-T,CW-16,T,6,th.stone);for(let c=0;c<W;c++)R(OX+c*T+10,4,44,54,20,th.glow)}
-  image('wall',8,OY-T,CW-16,T);
-  for(let c=0;c<W;c++){
-    const x=OX+c*T+T/2;
-    if(S.windows&&S.windows[c]&&S.after[c]){
-      R(x-23,3,46,57,14,'#0000','#ffc933');
-      piece(S.after[c],x,17,.36);piece(S.next[c],x,43,.5);
-    }else if(S.next[c])piece(S.next[c],x,35,.6);
-  }
+  if(crash)drawRuins();else drawCastle();
   /* board */
   if(R3)g.drawImage(layer('board',boardLayer,true),0,0,CW,CH);else R(OX-6,OY-4,W*T+12,H*T+10,10,th.dirt);
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
     if(!valid(r,c))continue;
     const X=OX+c*T,Y=OY+r*T,shade=(r+c+2)%2;
     if(r<0){
-      if(R3)g.drawImage(gateSprite(),X-16,Y-32,96,120);else R(X+2,Y+2,T-4,T-4,20,'#5a3a35');
+      if(!crash)if(R3)g.drawImage(gateSprite(),X-16,Y-32,96,120);else R(X+2,Y+2,T-4,T-4,20,'#5a3a35');
       continue}
     if(!image('ground',X,Y,T,T)){if(R3)g.drawImage(tileSprite(shade),X,Y,64,72);else R(X+2,Y+2,T-4,T-4,9,th.ground[shade],null)}
     if(isHill(r,c)&&!image('hill',X,Y,T,T)){if(R3)g.drawImage(hillSprite(),X-8,Y-22,80,100);else E(X+32,Y+42,28,16,th.hill,null)}
@@ -421,12 +433,8 @@ function draw(){
     const X=OX+c*T,Y=OY+H*T+8,bob=Math.sin(time*1.7+c*1.3)*2;
     if(!image('iceberg',X,Y+bob,T,T)){if(R3)g.drawImage(floeSprite(t),X-12,Y-30+bob,88,110);else P([[X+8,Y+54],[X+22,Y+14],[X+34,Y+32],[X+44,Y+8],[X+58,Y+54]],'#bfe9ee')}
   }
-  for(const c of map().gates){g.fillStyle='#ffb13d';g.strokeStyle=INK;g.lineWidth=3;g.font='bold 13px Georgia';g.textAlign='right';g.strokeText('×2',OX+c*T+62,OY-4);g.fillText('×2',OX+c*T+62,OY-4);g.lineWidth=2.5}
-  for(const c of turretSpots()){
-    const X=OX+c*T+T/2,t=S.turrets[c];
-    if(R3)g.drawImage(turretSprite(),X-48,OY-4-96,96,128);else R(X-27,OY-T-4,54,T+2,4,th.trim);
-    if(t)piece({k:'wood',t},X,OY-T+12,.72*WEAPON,pose('T'+c));
-  }
+  if(!crash)for(const c of map().gates){g.fillStyle='#ffb13d';g.strokeStyle=INK;g.lineWidth=3;g.font='bold 13px Georgia';g.textAlign='right';g.strokeText('×2',OX+c*T+62,OY-4);g.fillText('×2',OX+c*T+62,OY-4);g.lineWidth=2.5}
+  if(!crash)drawTurrets();
   /* range preview */
   const s=drag&&drag.dir?null:sel;
   if(s&&at(...s)&&at(...s).t&&GUN[at(...s).k])for(let a=0;a<H;a++)for(let b=0;b<W;b++)if(covers(at(...s),s[0],s[1],a,b))R(OX+b*T+4,OY+a*T+4,T-8,T-8,8,'#fff5','#fff');
@@ -435,7 +443,7 @@ function draw(){
   if(swapping)R(OX+aim[1]*T+3,OY+aim[0]*T+3,T-6,T-6,9,'#ffffff55','#fff');
   /* pieces */
   for(let r=-1;r<H;r++)for(let c=0;c<W;c++){
-    if(!valid(r,c)||!at(r,c))continue;
+    if(!valid(r,c)||!at(r,c)||crash&&r<0)continue;
     if(drag&&drag.dir&&drag.r===r&&drag.c===c)continue;
     if(swapping&&aim[0]===r&&aim[1]===c){const[ox,oy]=cellXY(drag.r,drag.c);g.globalAlpha=.75;piece(at(r,c),ox,oy-3,.92*size(at(r,c)));g.globalAlpha=1;continue}
     const x=at(r,c),[px,py]=cellXY(r,c),a=anim.get(x)||0;
@@ -449,6 +457,8 @@ function draw(){
   }
   for(const p of pops){const[px,py]=cellXY(p.r,p.c);g.lineWidth=4*(1-p.age*2);if(g.lineWidth>0){g.strokeStyle='#fff';g.beginPath();g.arc(px,py,20+p.age*60,0,7);g.stroke()}}
   g.lineWidth=2.5;
+  drawNight();
+  if(crash)drawRubble();
   if(battle){
     for(const d of battle.dragons)if(!d.dead&&d.y<H+1.2){
       if(d.slow<1&&Math.random()<.2)emit(1,'shard',OX+(d.col+.5)*T+rnd(-18,18),OY+d.y*T-20,{speed:12,grav:40,life:.6,size:4,color:'#dffaff'});
@@ -1015,7 +1025,7 @@ function tickFx(dt){
   shake=Math.max(0,shake-dt*18);
   for(const o of opening)o.age+=dt;opening=opening.filter(o=>o.age<.9);
 }
-function resetFx(){guns={};shells=[];parts=[];dying=[];opening=[];shake=0;clock=0;flapT=0}
+function resetFx(){crash=null;guns={};shells=[];parts=[];dying=[];opening=[];shake=0;clock=0;flapT=0}
 
 /* a defense has just shot: turn it, start its firing cycle, launch the projectile */
 function launch(s){
@@ -1082,6 +1092,84 @@ function breach(h){
   emit(16,'shard',x,OY-14,{speed:150,grav:380,life:.8,size:8,color:[THEMES[S.map].stone,THEMES[S.map].trim]});
   emit(10,'smoke',x,OY-20,{speed:40,life:1.2,size:10,color:'#4d4250'});
   shake=h.hurt>=6?16:8;if(h.hurt>=6){sfx.mother();emit(90,'flame',x,y-30,{dir:-Math.PI/2,spread:1.3,speed:300,life:.8,size:17})}else sfx.roar(1.25);sfx.hurt();
+}
+
+/* ---------- nightfall, and the castle coming down ---------- */
+let night=0,crash=null;
+function tickNight(dt){
+  const dark=battle||crash||alarm!==null&&alarm>=1.5;
+  night=Math.max(0,Math.min(1,night+(dark?dt:-dt)/1));
+  $('day').textContent=(night>.5?'☾ ':'☀ ')+S.day;
+}
+function glow(x,y,r,color){const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,color);gr.addColorStop(1,'#0000');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)}
+function drawNight(){
+  if(!night)return;
+  g.save();
+  g.globalAlpha=night*.62;g.fillStyle='#070c2c';g.fillRect(-20,-20,CW+40,CH+40);
+  g.globalAlpha=night;g.fillStyle='#fff';
+  for(let i=0;i<40;i++){const x=i%2?6+(i*13)%24:CW-30+(i*7)%24,y=140+(i*97)%500,r=.6+Math.abs(Math.sin(time*2+i))*1.1;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+  /* moon and its reflection rise into the lower water */
+  const my=CH-52+(1-night)*40;
+  g.globalCompositeOperation='lighter';glow(CW-74,my,46,'#8fb0ff66');g.globalCompositeOperation='source-over';
+  g.fillStyle='#f4f1d0';g.beginPath();g.arc(CW-74,my,17,0,7);g.fill();g.fillStyle='#d9d5b0';for(const[a,b,r]of[[-6,-3,4],[5,6,3],[6,-7,2]]){g.beginPath();g.arc(CW-74+a,my+b,r,0,7);g.fill()}
+  /* lamps in the windows and torches on the wall */
+  if(!crash){
+    g.globalCompositeOperation='lighter';
+    for(let c=0;c<W;c++)glow(OX+c*T+T/2,32,40,'#ffb34755');
+    for(let c=0;c<=W;c++){const x=Math.max(16,Math.min(CW-16,OX+c*T)),f=Math.sin(time*11+c*2.1)*3;
+      glow(x,OY-24,30+f,'#ff8a2a88');g.fillStyle='#ffd36b';g.beginPath();g.ellipse(x,OY-26-f*.3,3,6+f*.5,0,0,7);g.fill()}
+  }
+  g.restore();
+}
+/* cut a picture of the castle into blocks and let them fall */
+function startCrash(mine,breachX){
+  const c=document.createElement('canvas'),TOP=OY+4;c.width=CW*2;c.height=TOP*2;
+  const x=c.getContext('2d');x.scale(2,2);
+  drawOn(x,()=>{
+    g.lineWidth=2.5;
+    drawCastle();
+    for(const col of map().gates){if(R3)g.drawImage(gateSprite(),OX+col*T-16,OY-T-32,96,120);else R(OX+col*T+2,OY-T+2,T-4,T-4,20,'#5a3a35')}
+    drawTurrets();
+    g.globalCompositeOperation='source-atop';g.fillStyle='#070c2c55';g.fillRect(0,0,CW,TOP);
+  });
+  const chunks=[],BW=26,BH=22;
+  for(let row=0;row<TOP/BH;row++)for(let col=-(row%2);col<CW/BW;col++){
+    const sx=Math.max(0,col*BW+(row%2)*BW/2),sy=row*BH,w=Math.min(BW,CW-sx),h=Math.min(BH,TOP-sy);
+    if(w<=0||h<=0)continue;
+    let solid=true;
+    try{const d=x.getImageData(sx*2,sy*2,w*2,h*2).data;solid=false;for(let i=3;i<d.length;i+=16)if(d[i]>40){solid=true;break}}catch(e){}
+    if(!solid)continue;
+    chunks.push({sx,sy,w,h,x:sx+w/2,y:sy+h/2,vx:rnd(-45,45),vy:rnd(-60,20),a:0,va:rnd(-4,4),
+      delay:.25+Math.abs(sx-breachX)/520+(TOP-sy)/420+rnd(0,.25),floor:OY+rnd(-22,26),rest:false});
+  }
+  crash={img:c,chunks,t:0,next:0,mine,done:false};
+}
+function tickCrash(dt){
+  if(!crash)return;
+  const C=crash;C.t+=dt;
+  for(const k of C.chunks){
+    if(C.t<k.delay||k.rest)continue;
+    k.vy+=820*dt;k.x+=k.vx*dt;k.y+=k.vy*dt;k.a+=k.va*dt;
+    if(k.y>=k.floor){
+      k.y=k.floor;
+      if(k.vy>170){k.vy*=-.28;k.vx*=.5;k.va*=.5;if(Math.random()<.3)emit(3,'smoke',k.x,k.y,{speed:35,life:1,size:8,color:'#b9ab98'})}
+      else{k.rest=true}
+    }
+  }
+  if(C.t<2.6&&C.t>=C.next){
+    C.next=C.t+.13;const x=rnd(20,CW-20);
+    emit(5,'smoke',x,rnd(60,OY),{speed:50,life:1.5,size:13,color:'#8d8078'});
+    emit(4,'shard',x,rnd(40,OY),{speed:150,grav:420,life:.9,size:7,color:[THEMES[S.map].stone,THEMES[S.map].trim]});
+    emit(3,'flame',rnd(20,CW-20),rnd(80,OY),{dir:-1.57,spread:.6,speed:70,life:.6,size:9});
+    shake=Math.max(shake,11);sfx.crunch();if(Math.random()<.3)sfx.hurt();
+  }
+  if(C.t>3.6&&!C.done){C.done=true;busy=false;hud();fallen(C.mine)}
+}
+function drawRuins(){
+  const gr=g.createLinearGradient(0,0,0,OY);gr.addColorStop(0,'#160d1c');gr.addColorStop(1,'#5a2418');g.fillStyle=gr;g.fillRect(0,0,CW,OY-2);
+}
+function drawRubble(){
+  for(const k of crash.chunks){g.save();g.translate(k.x,k.y);g.rotate(k.a);g.drawImage(crash.img,k.sx*2,k.sy*2,k.w*2,k.h*2,-k.w/2,-k.h/2,k.w,k.h);g.restore()}
 }
 
 /* ---------- ui ---------- */
@@ -1219,7 +1307,7 @@ const chestOnBoard=()=>S.grid.some(row=>row.some(x=>x&&x.k==='gold'&&x.t>0));
 function autoRelease(dt){
   if(battle||busy||drag||S.over||S.gift||swapsLeft()>0||$('veil').style.display==='flex'){alarm=null;return}
   if(alarm===null){alarm=0;sel=null;sfx.alarm();shake=5;say(motherDay(S.day)?'The Mother Dragon is coming!':'Dragons!')}
-  if((alarm+=dt)<1.5)return;
+  if((alarm+=dt)<2.6)return;
   alarm=null;battle=newBattle();resetFx();
   if(motherDay(S.day)){sfx.mother();shake=10}else sfx.roar();
   hud();
@@ -1400,8 +1488,8 @@ function leaders(){
   const card=$('card'),close=card.lastChild;card.insertBefore(board(),close);
   if(!S.over)card.insertBefore(el('p','Current run: day '+S.day+' on '+map().name+'.'),close);
 }
-function fallen(){
-  const mine=record(),day=S.day,where=map().name;
+function fallen(mine){
+  const day=S.day,where=map().name;
   const finish=fn=>()=>{if(mine)rename(mine,$('who').value);fn()};
   modal('<h1>The castle has fallen</h1><p>You reached day '+day+' on '+where+'.</p>',[['Try again',finish(()=>start(S.map))],['Choose a map',finish(mapMenu)]]);
   const card=$('card'),first=card.querySelector('button');
@@ -1414,10 +1502,11 @@ function fallen(){
   }
 }
 async function endBattle(){
+  const hitX=battle.hits.length?OX+(battle.hits[battle.hits.length-1].col+.5)*T:CW/2;
   const slain=battle.dragons.some(d=>d.type==='mother'&&d.hp<=0);
   battle=null;
   if(slain)S.slain=(S.slain||0)+1;
-  if(S.over){save();hud();fallen();return}
+  if(S.over){const last=hitX;busy=true;save();hud();say('The walls are falling!');startCrash(record(),last);sfx.mother();return}
   S.day++;S.daily=DAILY;if(slain)startReward();hud();save();
   if(slain){showReward();return}
   say('Dawn of day '+S.day+'. '+DAILY+' fresh swaps.');if(motherDay(S.day+1))warnMother();
@@ -1447,7 +1536,7 @@ function frame(now){
     if(B.done&&B.after>1.1){shells=[];dying=[];guns={};endBattle()}
   }
   tickFx(dt);
-  autoRelease(dt);music();draw();requestAnimationFrame(frame);
+  autoRelease(dt);tickCrash(dt);tickNight(dt);music();draw();requestAnimationFrame(frame);
 }
 
 const had=load();

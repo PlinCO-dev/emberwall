@@ -1,6 +1,6 @@
 # Emberwall
 
-A turn-based match-3 tower defense game in a single file that runs offline.
+A turn-based match-3 tower defense game in a single file.
 
 ## Play
 Download `index.html` and open it in a modern browser.
