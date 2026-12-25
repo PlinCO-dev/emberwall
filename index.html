@@ -554,6 +554,7 @@ function draw(){
     }
   }
   drawDying(time);drawShells();
+  drawMist();
   /* by day an arrow marks the Mother's lane; it fades out as night falls */
   if(!S.over&&!battle&&motherDay(S.day)&&night<1){
     const x=OX+momColumn()*T+T/2,y=OY+H*T+22+Math.sin(time*6)*7;
@@ -1333,6 +1334,43 @@ function drawNight(){
     for(let c=0;c<W;c++)if(S.windows&&S.windows[c])glow(OX+c*T+T/2,32,40,'#ffb34755');
     for(let c=0;c<=W;c++){const x=Math.max(16,Math.min(CW-16,OX+c*T)),f=Math.sin(time*11+c*2.1)*3;
       glow(x,OY-24,30+f,'#ff8a2a88');g.fillStyle='#ffd36b';g.beginPath();g.ellipse(x,OY-26-f*.3,3,6+f*.5,0,0,7);g.fill()}
+  }
+  g.restore();
+}
+/* night mist: ragged banks, new every nightfall, each trailing its shadow over ground and dragons */
+let mist=null,mistAt=0;
+const between=(a,b)=>a+Math.random()*(b-a);
+function mistShape(){
+  const veil=document.createElement('canvas'),shade=document.createElement('canvas');
+  veil.width=shade.width=360;veil.height=shade.height=190;
+  const v=veil.getContext('2d'),d=shade.getContext('2d');
+  for(let i=0;i<30;i++){
+    const r=between(22,54),x=180+(Math.random()+Math.random()-1)*(180-r),y=95+(Math.random()+Math.random()-1)*(95-r);
+    for(const[c,rgb,a]of[[v,'196,212,244',between(.1,.24)],[d,'2,4,18',between(.12,.26)]]){
+      const gr=c.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba('+rgb+','+a+')');gr.addColorStop(1,'rgba('+rgb+',0)');
+      c.fillStyle=gr;c.fillRect(x-r,y-r,r*2,r*2);
+    }
+  }
+  return{veil,shade};
+}
+function mistRoll(){
+  const way=Math.random()<.5?-1:1,shapes=[0,1,2,3,4].map(mistShape),rows=8;
+  /* one bank to each band of the screen, so the whole map gets its share */
+  return Array.from({length:rows},(_,i)=>({way,shape:shapes[Math.floor(Math.random()*shapes.length)],x:-120+((i*3)%rows+Math.random())*(CW+240)/rows,
+    y:60+(i+Math.random())*(CH-60)/rows,size:between(.75,1.45),speed:between(7,20),phase:between(0,7)}));
+}
+function drawMist(){
+  if(!night){mist=null;return}
+  const now=performance.now()/1000,dt=mist?Math.min(.1,now-mistAt):0;mistAt=now;
+  if(!mist)mist=mistRoll();
+  g.save();
+  for(const m of mist){
+    const w=360*m.size,h=190*m.size;
+    m.x+=m.way*m.speed*dt;
+    if(m.way>0?m.x-w/2>CW:m.x+w/2<0){m.x=m.way>0?-w/2:CW+w/2;m.size=between(.75,1.45);m.speed=between(7,20);m.y+=between(-30,30);m.y=Math.max(80,Math.min(CH-30,m.y))}
+    const y=m.y+Math.sin(now*.25+m.phase)*7;
+    g.globalAlpha=night*.5;g.drawImage(m.shape.shade,m.x-w/2+34,y-h/2+46,w,h);
+    g.globalAlpha=night*(.45+.12*Math.sin(now*.4+m.phase));g.drawImage(m.shape.veil,m.x-w/2,y-h/2,w,h);
   }
   g.restore();
 }
