@@ -1579,16 +1579,16 @@ const HOLIDAY={id:'yule',from:new Date(2026,11,25),to:new Date(2027,0,1),last:'D
 const holiday=()=>{const d=new Date();return d>=HOLIDAY.from&&d<HOLIDAY.to};
 const LOOKS={yule,classic:{name:'Classic'},sugar,grave,neon};
 const lookOpen=id=>Object.prototype.hasOwnProperty.call(LOOKS,id)&&(id!==HOLIDAY.id||holiday());
-/* LOOK holds the everyday skin; FESTIVE only says whether the holiday skin goes over it, so the old one returns by itself */
+/* LOOK holds the everyday skin; FESTIVE says whether the holiday skin goes over it ('off' if the player opted out), so the old one returns by itself */
 const LOOK='emberwall-look',FESTIVE='emberwall-festive';
 function dress(){
   let id=null,festive=null;try{id=localStorage.getItem(LOOK);festive=localStorage.getItem(FESTIVE)}catch(e){}
-  /* players who never chose a skin get the holiday one */
-  wear(holiday()&&(festive==='on'||!id&&festive!=='off')?HOLIDAY.id:id);
+  /* everyone gets the holiday skin unless they picked another one during the holiday */
+  wear(holiday()&&festive!=='off'?HOLIDAY.id:id);
 }
 function chooseLook(id){
   wear(id);
-  try{localStorage.setItem(FESTIVE,id===HOLIDAY.id?'on':'off');if(id!==HOLIDAY.id)localStorage.setItem(LOOK,id)}catch(e){}
+  try{if(holiday())localStorage.setItem(FESTIVE,id===HOLIDAY.id?'on':'off');if(id!==HOLIDAY.id)localStorage.setItem(LOOK,id)}catch(e){}
 }
 /* a page left open past the last day changes back at the next new run or visit to the menu */
 function endHoliday(){if(lookId===HOLIDAY.id&&!holiday()){dress();retheme()}}
