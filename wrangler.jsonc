@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "emberwall",
+  "compatibility_date": "2026-12-25",
+  // the game is a static page: serve this folder, minus what .assetsignore lists
+  "assets": { "directory": "." },
+  // lets Cloudflare build previews for branches and pull requests
+  "previews": {}
+}
