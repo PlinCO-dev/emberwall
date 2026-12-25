@@ -15,7 +15,7 @@ Download `index.html` and open it in a modern browser.
 ## Skins
 Press `Skins` in the game to change the look. The rules stay the same, and your choice is remembered on your device.
 
-- **Winterfest**: snow, jingle bells, bauble bombs and dragons in Santa hats. Only from December 25 to 31, 2026; your usual skin then returns. The dates are in `HOLIDAY` in `index.html`.
+- **Winterfest**: snow, jingle bells, bauble bombs and dragons in Santa hats. On by default from December 25 to 31, 2026, and you can pick another; your usual skin then returns. The dates are in `HOLIDAY` in `index.html`.
 - **Classic**: the original castle.
 - **Sugarspire**: gingerbread walls, wafer logs, liquorice bombs and frosted dragons.
 - **Gravewatch**: crypts, coffins, pumpkin bombs and skeletal dragons.
