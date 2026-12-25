@@ -90,10 +90,10 @@ const MAPS=[
 let S;
 const map=()=>MAPS[S.map];
 /* how much tougher and quicker dragons are on each map, and how many extra ones come */
-const LEVELS=[{name:'Easy',hp:.7,speed:.9,extra:0,color:'#2e8b3e'},{name:'Medium',hp:1,speed:1,extra:0,color:'#b06d00'},{name:'Hard',hp:1.35,speed:1.12,extra:1,color:'#b3261e'}];
+const LEVELS=[{name:'Easy',hp:.7,speed:1.26,extra:0,color:'#2e8b3e'},{name:'Medium',hp:1,speed:1.4,extra:0,color:'#b06d00'},{name:'Hard',hp:1.35,speed:1.57,extra:1,color:'#b3261e'}];
 const level=()=>LEVELS[map().level];
 /* dragon species: [health, speed, hearts it takes] */
-const SPECIES={drake:{name:'Cinder Drake',stat:[1,.8,1]},swift:{name:'Needlewing',stat:[.6,1.3,1]},brute:{name:'Boulderback',stat:[2.4,.6,2]},
+const SPECIES={drake:{name:'Cinder Drake',stat:[1,.8,1]},swift:{name:'Needlewing',stat:[.3,1.9,1]},brute:{name:'Boulderback',stat:[2.4,.6,2]},
   wyrm:{name:'Marsh Wyrm',stat:[1.5,.75,1]},crest:{name:'Sailfrill',stat:[.9,1.05,2]},mother:{name:'Mother Dragon'}};
 const turretSpots=()=>map().turrets.concat(S.extra||[]);
 const maxHp=()=>MAXHP+(S.bonusHp||0);
@@ -251,15 +251,17 @@ function makeWave(day){
   const L=level(),list=[],n=2+Math.floor(day*.7)+L.extra,hp=(7+day*2.8+day*day*.5)*L.hp;
   for(let i=0;i<n;i++){
     let type='drake';
-    if(day>=3&&i%4===2)type='swift';
     if(day>=4&&i%6===3)type='wyrm';
     if(day>=5&&i%5===4)type='brute';
     if(day>=6&&i%7===5)type='crest';
     list.push(type);
   }
+  const bigOnes=list.length;
+  for(let i=0;i<3+Math.floor(day*.8)+L.extra;i++)list.push('swift');
   if(motherDay(day)){const m=Math.round(MOTHER_HP*L.hp*Math.pow(day/MOTHER_EVERY,.75));return[{type:'mother',col:momColumn(),y:H+1.7,hp:m,max:m,speed:.3*L.speed,dmg:6,slow:1,slowT:0,dead:false}]}
   return list.map((type,i)=>{const[h,speed,dmg]=SPECIES[type].stat;const col=Math.floor(Math.random()*W);
-    return{type,col,y:H+1.3+i*.75,hp:hp*h,max:hp*h,speed:speed*L.speed,dmg,slow:1,slowT:0,dead:false}});
+    /* the little ones dart in anywhere along the column of bigger ones */
+    return{type,col,y:H+1.3+(i<bigOnes?i*.75:Math.random()*bigOnes*.75),hp:hp*h,max:hp*h,speed:speed*L.speed,dmg,slow:1,slowT:0,dead:false}});
 }
 
 /* the Mother Dragon's spoils: a castle slot of your choice, then a bonus drawn in random order */
@@ -325,8 +327,8 @@ function tickBattle(B,dt){
   }
   const mom=B.dragons.find(d=>d.type==='mother');
   if(mom&&mom.hp<=0&&!B.brood){
-    B.brood=true;const hp=(7+S.day*2.8+S.day*S.day*.5)*.6*level().hp;
-    for(let i=0;i<5;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2][i])),y:Math.min(H+.8,Math.max(mom.y,2.5)+.3+i*.35),hp,max:hp,speed:1.3*level().speed,dmg:1,slow:1,slowT:0,dead:false});
+    B.brood=true;const hp=(7+S.day*2.8+S.day*S.day*.5)*.3*level().hp;
+    for(let i=0;i<8;i++)B.dragons.push({type:'swift',col:Math.max(0,Math.min(W-1,mom.col+[0,-1,1,-2,2,0,-1,1][i])),y:Math.min(H+.8,Math.max(mom.y,2.5)+.3+i*.25),hp,max:hp,speed:1.9*level().speed,dmg:1,slow:1,slowT:0,dead:false});
   }
   if(S.hp<=0){S.over=true;B.done=true}
   else if(B.dragons.every(d=>d.dead))B.done=true;
@@ -389,7 +391,7 @@ function piece(x,px,py,s=1,o){g.save();g.translate(px,py);g.scale(s,s);if(o&&o.f
 
 function drawDragon(d,time,dead){
   const px=OX+(d.col+.5)*T,py=OY+d.y*T;
-  const s={drake:1,swift:.85,brute:1.15,wyrm:1,crest:1,mother:BIG}[d.type];
+  const s={drake:1,swift:.5,brute:1.15,wyrm:1,crest:1,mother:BIG}[d.type];
   const c={drake:['#d9533f','#f4a259'],swift:['#8e5fc0','#d3a6f0'],brute:['#3f8f6b','#a6d98c'],wyrm:['#1f8a8c','#c6ead0'],crest:['#d0761c','#ffe0a0'],mother:['#5a1636','#ffb327']}[d.type];
   const f=Math.sin(time*9+d.col)*9;
   g.save();g.translate(px,py);g.scale(s,s);g.lineWidth=2.5;
@@ -403,9 +405,7 @@ function drawDragon(d,time,dead){
   P([[-9,-16],[-15,-30],[-3,-21]],c[1]);P([[9,-16],[15,-30],[3,-21]],c[1]);
   E(0,-15,11,10,c[0]);E(-4,-17,2.6,2.6,'#ffe66d',null);E(4,-17,2.6,2.6,'#ffe66d',null);
   }}
-  if(d.slow<1)E(0,0,24,28,'#9fe3ee55',null);
   g.restore();
-  if(!dead&&d.type!=='mother'){R(px-22,py-36*s,44,6,3,INK,null);R(px-21,py-36*s+1,42*Math.max(0,d.hp/d.max),4,2,'#ff6b5e',null)}
 }
 
 const WEAPON=1.35*.95,size=x=>x.t&&GUN[x.k]?WEAPON:x.t&&x.k==='ice'?1.14*.9:1;
@@ -544,18 +544,13 @@ function draw(){
     }
   }
   drawDying(time);drawShells();
-  if(!S.over&&motherDay(S.day)){
-    const m=battle&&battle.dragons.find(d=>d.type==='mother');
-    if(!battle||m&&!m.dead&&m.y>H-.3){
-      const x=OX+momColumn()*T+T/2,y=OY+H*T+22+Math.sin(time*6)*7;
-      g.lineWidth=4;g.globalAlpha=.95;
-      P([[x,y],[x+34,y+38],[x+14,y+38],[x+14,y+92],[x-14,y+92],[x-14,y+38],[x-34,y+38]],'#ff2d20','#ffe27a');
-      g.globalAlpha=1;g.lineWidth=2.5;
-    }
+  /* by day an arrow marks the Mother's lane; it fades out as night falls */
+  if(!S.over&&!battle&&motherDay(S.day)&&night<1){
+    const x=OX+momColumn()*T+T/2,y=OY+H*T+22+Math.sin(time*6)*7;
+    g.lineWidth=4;g.globalAlpha=.95*(1-night);
+    P([[x,y],[x+34,y+38],[x+14,y+38],[x+14,y+92],[x-14,y+92],[x-14,y+38],[x-34,y+38]],'#ff2d20','#ffe27a');
+    g.globalAlpha=1;g.lineWidth=2.5;
   }
-  const boss=battle&&battle.dragons.find(d=>d.type==='mother'&&!d.dead);
-  if(boss){R(60,CH-42,CW-120,30,8,'#1c0a14e6','#ffb327');R(66,CH-22,(CW-132)*Math.max(0,boss.hp/boss.max),6,2,'#ff4a3d',null);
-    g.fillStyle='#ffdf9a';g.font='bold 13px Georgia';g.textAlign='center';g.fillText('MOTHER DRAGON  '+Math.ceil(boss.hp)+' / '+Math.ceil(boss.max),CW/2,CH-28)}
   for(const o of opening){
     const[px,py]=cellXY(o.r,o.c),k=Math.min(1,o.age/.3);g.globalAlpha=Math.min(1,(.9-o.age)*3);
     if(R3)g.drawImage(chestSprite(o.t,Math.round(k*4)),px-44,py-58,88,103);
@@ -1383,7 +1378,7 @@ function banner(){
   const w=$('warn'),soon=motherDay(S.day+1),now=motherDay(S.day);
   w.style.display=!S.over&&(soon||now)?'block':'none';
   w.innerHTML=soon?'⚠ MOTHER DRAGON TOMORROW ⚠<small>This is your last day to prepare.</small>'
-    :now?'🔥 MOTHER DRAGON TODAY 🔥<small>The red arrow shows her lane. Her young burst out when she falls.</small>':'';
+    :now?'🔥 MOTHER DRAGON TODAY 🔥<small>By day, the red arrow shows her lane. Her young burst out when she falls.</small>':'';
 }
 function warnMother(){
   modal('<div class="big">⚠🐉⚠</div><h1>Mother Dragon<br>comes tomorrow</h1><p>You have today and tomorrow’s swaps to get ready. She flies alone, is three columns wide and hits for 6 hearts (12 through a gate).</p>',[['Prepare the defenses',null]]);
@@ -1468,7 +1463,7 @@ function neighbour(r,c,dr,dc){
 }
 const snapXY=d=>[OX+(d.c+d.dir[1])*T+T/2,OY+(d.r+d.dir[0])*T+T/2+(d.r+d.dir[0]===H?8:0)];
 cv.addEventListener('pointerdown',e=>{
-  if(battle||busy||S.over||drag||swapsLeft()<1&&!S.gift&&!chestOnBoard())return;
+  if(battle||busy||S.over||drag||swapsLeft()<1&&!S.gift)return;
   const[x,y]=point(e),h=hit(x,y);
   /* placing a reward: hold and slide to preview, let go to set it down */
   if(S.gift){aimGhost(x,y);press=e.pointerId;try{cv.setPointerCapture(e.pointerId)}catch(err){}return}
@@ -1561,7 +1556,6 @@ $('fxb').onclick=()=>toggle('fx');
 
 /* out of swaps: sound the horn, and the dragons follow it */
 let alarm=null;
-const chestOnBoard=()=>S.grid.some(row=>row.some(x=>x&&x.k==='gold'&&x.t>0));
 function autoRelease(dt){
   if(battle||busy||drag||S.over||S.gift||swapsLeft()>0||$('veil').style.display==='flex'){alarm=null;return}
   if(alarm===null){alarm=0;sel=null;sfx.alarm();shake=5;say(motherDay(S.day)?'The Mother Dragon is coming!':'Dragons!')}
@@ -1615,7 +1609,7 @@ function help(){
   <li>Gates (×2) hold an extra tile but take double damage.</li>
   <li>Hills are a Mother Dragon reward. A weapon on a hill stands higher and reaches farther.</li>
   <li>Castle windows start shuttered. An open one shows what drops into its column next.</li>
-  <li>Tap a tile to see its range. Tap a chest twice to open it.</li>
+  <li>Tap a tile to see its range. Tap a chest twice to open it, before your last swap is spent.</li>
   <li>Every 7th day the Mother Dragon attacks alone. You are warned the day before.</li>
   <li>Defeat her to add a castle tower or open a window, plus a bonus: more hearts or a Gold weapon.</li></ul>`,[['Play',null]]);
 }
