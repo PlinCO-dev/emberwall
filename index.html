@@ -8,13 +8,14 @@
 <title>Emberwall</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#241a33;color:#f6ead2;font:15px/1.4 Georgia,serif;display:flex;justify-content:center;min-height:100vh;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
-#app{width:min(100vw,520px,calc((100vh - 195px)*.78));min-width:300px;display:flex;flex-direction:column}
+body{background:#241a33;color:#f6ead2;font:15px/1.4 Georgia,serif;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#app{position:absolute;left:50%;top:50%;width:520px;display:flex;flex-direction:column;transform:translate(-50%,-50%) scale(var(--s,1))}
 #hud{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;gap:8px;font-weight:bold;font-size:34px;line-height:1.2}
 #hud span{white-space:nowrap;text-shadow:0 2px 0 #0008}
 #hearts{color:#ff6b5e}
 #hearts small{font-size:18px;color:#c9a5b5}
 canvas{width:100%;display:block;touch-action:none}
+#c{aspect-ratio:520/664}
 #bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px}
 #bar button{flex:1 1 auto;padding:9px 6px;font-size:13px;white-space:nowrap}
 .row{display:flex;align-items:center;gap:8px;margin:5px 0}
@@ -36,7 +37,7 @@ button:disabled{opacity:.45;cursor:default}
 #card tr.me{background:#ffd34d88;font-weight:bold}
 #card input{font:inherit;padding:5px 8px;border-radius:8px;border:2px solid #7b5e91;width:100%;-webkit-user-select:text;user-select:text}
 #veil{position:fixed;inset:0;background:#160f22dd;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
-#card{background:#f6ead2;color:#2c2038;border-radius:16px;padding:20px;max-width:440px;max-height:90vh;overflow:auto}
+#card{transform:scale(var(--s,1));flex:none;width:min(440px,calc((100vw - 32px)/var(--s,1)));background:#f6ead2;color:#2c2038;border-radius:16px;padding:20px;max-height:calc(90vh/var(--s,1));overflow:auto}
 #card h1{font-size:28px;margin-bottom:6px}
 #card p,#card li{margin:6px 0}
 #card ul{padding-left:18px}
@@ -311,8 +312,14 @@ const cv=document.getElementById('c');
 let g=cv.getContext('2d');
 function drawOn(ctx,fn){const main=g;g=ctx;try{fn()}finally{g=main}}
 const CW=520,CH=664,OX=36,OY=128,T=64;
-function fit(){const k=Math.min(3,(cv.clientWidth||CW)/CW*(devicePixelRatio||1));cv.width=CW*k;cv.height=CH*k;g.setTransform(k,0,0,k,0,0)}
-addEventListener('resize',fit);
+function fit(){const k=Math.min(3,(cv.getBoundingClientRect().width||CW)/CW*(devicePixelRatio||1));cv.width=CW*k;cv.height=CH*k;g.setTransform(k,0,0,k,0,0)}
+/* scale the whole game to the browser's height, keeping its shape (width limits it on narrow screens) */
+function stretch(){
+  const app=document.getElementById('app');if(!app.offsetHeight)return;
+  document.documentElement.style.setProperty('--s',Math.min(innerHeight/app.offsetHeight,innerWidth/app.offsetWidth));fit();
+}
+addEventListener('resize',stretch);
+if(window.ResizeObserver)new ResizeObserver(stretch).observe(document.getElementById('app'));
 const INK='#2c2038';
 const METAL=[null,['#c97b45','#8f4f2a','#eeb07a'],['#c9d3dc','#7f8ea3','#f4f8fb'],['#f5c542','#b9861b','#ffeb9a']];
 
@@ -1542,7 +1549,7 @@ function frame(now){
 const had=load();
 if(had)retheme();
 if(!had||S.over)start(had?S.map:0);else{hud();say('Welcome back. Day '+S.day+' on '+map().name+'.')}
-soundButtons();restore();fit();requestAnimationFrame(frame);
+soundButtons();restore();stretch();requestAnimationFrame(frame);
 if(!had)help();else if(S.reward)showReward();else if(!S.over&&motherDay(S.day+1))warnMother();
 if(had&&S.gift)say('Tap a basic tile to place your Gold '+NAMES[S.gift.k][1]+'.');
 </script>
